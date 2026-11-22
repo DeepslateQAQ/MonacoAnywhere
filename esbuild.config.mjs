@@ -48,6 +48,7 @@ const ENGINE_ARTIFACTS = [
 const OPTIONAL_ENGINE_ARTIFACTS = ["system-indexer"];
 
 const EXPECTED_PERMISSIONS = [
+  "activeTab",
   "offscreen",
   "nativeMessaging",
   "scripting",

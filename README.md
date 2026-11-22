@@ -277,7 +277,10 @@ these registrations:
 
 The popup's **Enable on site** action and the generic editor picker are the only
 writers of `siteRegistrations:v1`. The popup awaits the background
-`ma/sync-sites` acknowledgement before reloading the tab.
+`ma/sync-sites` acknowledgement before reloading the tab. The extension
+declares `activeTab` so that opening the action on a third-party origin exposes
+that tab's URL to the popup; without it, a page with no host permission yet
+reads as `No web page` and the Enable action can never appear.
 
 ## Target architecture
 
