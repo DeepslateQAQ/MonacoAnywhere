@@ -80,6 +80,7 @@ import {
   renderSiteToolbar,
   type SiteToolbarNodes
 } from "./site-toolbar.js";
+import { createSelfTestPanel } from "./selftest.js";
 
 const FIXTURE = `#include <iostream>
 #include <vector>
@@ -204,7 +205,13 @@ editor.addCommand(PRIMARY | monaco.KeyCode.KeyS, () => {
 
 window.addEventListener("keydown", (event) => {
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-  if (container.contains(document.activeElement)) return;
+  // Shortcuts never override the editor that has focus. The self-test panel
+  // adds three more Monaco instances, and their own bindings win there.
+  const active = document.activeElement;
+  if (container.contains(active)) return;
+  if (active instanceof HTMLElement && active.closest(".monaco-editor")) {
+    return;
+  }
   const key = event.key.toLowerCase();
   if (event.shiftKey && key === "p") {
     event.preventDefault();
@@ -316,6 +323,21 @@ let languageEpoch = 0;
 let languageGeneration = 0;
 let activeSiteProfileKey: string | null = null;
 let siteProfileWarning: string | null = null;
+
+const selfTestRoot = document.querySelector<HTMLElement>("#ma-selftest");
+if (!selfTestRoot) {
+  throw new Error("MonacoAnywhere self-test markup is incomplete");
+}
+
+const selfTest = createSelfTestPanel({
+  root: selfTestRoot,
+  post: postEditorMessage,
+  getSource: () => model.getValue(),
+  getFontFamily: () =>
+    currentSettings?.editorFontFamily.trim() ||
+    DEFAULT_SETTINGS.editorFontFamily,
+  getTabSize: () => currentSettings?.editorTabSize ?? DEFAULT_SETTINGS.editorTabSize
+});
 
 function buildModeLabel(): string {
   return t(
@@ -456,7 +478,13 @@ function applyEditorPreferences(settings: Settings): void {
   currentSettings = settings;
   currentBackend = settings.backend;
   setLocale(settings.locale);
+  selfTest.refreshLabels();
   applyThemePreference(settings.theme);
+  selfTest.setTheme(settings.theme === "system" ? null : settings.theme);
+  const resolvedFontFamily =
+    settings.editorFontFamily.trim() || DEFAULT_SETTINGS.editorFontFamily;
+  selfTest.setFontFamily(resolvedFontFamily);
+  selfTest.setTabSize(settings.editorTabSize);
 
   const theme =
     settings.editorTheme.trim() ||
@@ -494,8 +522,8 @@ function applyEditorPreferences(settings: Settings): void {
   applyEditorThemeAccent(uiRoot, appliedTheme);
 
   editor.updateOptions({
-    fontFamily:
-      settings.editorFontFamily.trim() || DEFAULT_SETTINGS.editorFontFamily,
+    fontFamily: resolvedFontFamily,
+    tabSize: settings.editorTabSize,
     ariaLabel: t(
       localMode() ? "editor.ariaLabel" : "editor.site.ariaLabel"
     )
@@ -1527,6 +1555,7 @@ function enterSiteMode(context: SiteContext): void {
   siteIdentity = identity;
   siteOptionId = context.optionId;
   siteRemoteState = context.siteRemote;
+  selfTest.setSite(context.site);
   document.documentElement.dataset.maFixture = "0";
   editor.updateOptions({ ariaLabel: t("editor.site.ariaLabel") });
   renderHeading();
@@ -1696,7 +1725,9 @@ unlistenContent = listenToContent({
   onLanguageChoice: (standard, options) => {
     void handleLanguageChoice(standard, options);
   },
-  onSiteRemote: handleSiteRemote
+  onSiteRemote: handleSiteRemote,
+  onSelfTestSamples: (samples) => selfTest.setSamples(samples),
+  onSelfTestResult: (outcome) => selfTest.showResult(outcome)
 });
 
 const LANGUAGE_KEEPALIVE_MS = 20_000;
@@ -1713,6 +1744,7 @@ window.addEventListener(
     unlistenContent?.();
     unlistenContent = null;
     unsubscribeSettings?.();
+    selfTest.dispose();
     closeDraftSession();
     languageEpoch += 1;
     disposeLanguageServices();

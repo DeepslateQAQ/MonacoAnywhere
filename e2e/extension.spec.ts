@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { chromium, expect, test } from "@playwright/test";
 
-const EXTENSION_ID = "jfhnkcfnnbdagonjcigiilmcebadiccf";
+const EXTENSION_ID = "lbblbboeepnenbmfnjllkombmkhjelej";
 const DIST = path.resolve("dist");
 const executablePath =
   process.env.CHROMIUM_EXECUTABLE ?? path.resolve("node_modules/.cache/chromium");

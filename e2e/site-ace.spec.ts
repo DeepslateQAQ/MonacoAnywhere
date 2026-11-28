@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { chromium, expect, test, type BrowserContext, type FrameLocator, type Page } from "@playwright/test";
 
-const EXTENSION_ID = "jfhnkcfnnbdagonjcigiilmcebadiccf";
+const EXTENSION_ID = "lbblbboeepnenbmfnjllkombmkhjelej";
 const DIST = path.resolve("dist");
 const executablePath =
   process.env.CHROMIUM_EXECUTABLE ?? path.resolve("node_modules/.cache/chromium");
@@ -155,7 +155,7 @@ async function configureExtension(context: BrowserContext, siteUrl: string): Pro
 }
 
 async function visibleMonacoText(frame: FrameLocator): Promise<string> {
-  return frame.locator(".monaco-editor .view-lines .view-line").evaluateAll((lines) =>
+  return frame.locator("#ma-editor .monaco-editor .view-lines .view-line").evaluateAll((lines) =>
     lines.map((line) => (line.textContent ?? "").replace(/\u00a0/g, " ")).join("\n")
   );
 }
@@ -178,8 +178,14 @@ async function expectMirrored(
 }
 
 async function focusMonacoEnd(page: Page, frame: FrameLocator): Promise<void> {
-  await frame.locator(".monaco-editor .view-lines").click({ position: { x: 16, y: 10 } });
+  await frame.locator("#ma-editor .monaco-editor .view-lines").click({ position: { x: 16, y: 10 } });
   await page.keyboard.press("Control+End");
+}
+
+/** First rendered line of one self-test editor, with Monaco's NBSP restored. */
+async function selfTestLine(frame: FrameLocator, cell: string): Promise<string> {
+  const text = await frame.locator(`#ma-selftest-${cell} .view-line`).first().textContent();
+  return (text ?? "").replace(/\u00a0/g, " ");
 }
 
 for (const site of SITES) {
@@ -209,7 +215,7 @@ for (const site of SITES) {
       await expect(page.locator("[data-monaco-anywhere-overlay]")).toHaveCount(1);
       await expect(page.locator("#editor")).toHaveCSS("visibility", "hidden");
       const frame = page.frameLocator(OVERLAY);
-      await expect(frame.locator(".monaco-editor .view-lines")).toBeVisible({ timeout: 20_000 });
+      await expect(frame.locator("#ma-editor .monaco-editor")).toBeVisible({ timeout: 20_000 });
       await expectMirrored(page, frame, site, INITIAL_TEXT);
       const mountedFrame = await overlay.elementHandle();
       if (!mountedFrame) throw new Error("The takeover iframe disappeared before typing");
@@ -266,3 +272,154 @@ for (const site of SITES) {
     }
   });
 }
+
+test("runs an AtCoder self-test through the custom test service", async () => {
+  const profile = await mkdtemp(path.join(tmpdir(), "ma-site-selftest-"));
+  const context = await chromium.launchPersistentContext(profile, {
+    executablePath,
+    headless: true,
+    args: [
+      `--disable-extensions-except=${DIST}`,
+      `--load-extension=${DIST}`,
+      "--no-first-run"
+    ]
+  });
+  const url = "https://atcoder.jp/contests/abc483/tasks/abc483_a";
+  const postedBodies: URLSearchParams[] = [];
+  let id = 0;
+  let pending = false;
+  let compileError = false;
+  try {
+    const html = await readFile(path.join("tests", "fixtures", "atcoder-task.html"), "utf8");
+    await context.route(url, (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: html })
+    );
+    // Stand in for AtCoder's custom test service: one result slot per contest,
+    // keyed by an incrementing run id, exactly as the live endpoint behaves.
+    await context.route("**/contests/abc483/custom_test/**", async (route) => {
+      const request = route.request();
+      if (request.method() === "POST") {
+        id += 1;
+        pending = true;
+        postedBodies.push(new URLSearchParams(request.postData() ?? ""));
+        await route.fulfill({ status: 200, contentType: "text/plain", body: "" });
+        return;
+      }
+      const finished = pending;
+      pending = false;
+      const failed = finished && compileError;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          Result: {
+            Id: id,
+            Status: 3,
+            ExitCode: failed ? -1 : 0,
+            Error: failed ? "bWFpbi5jcHA6MToxOiBlcnJvcg==" : "",
+            TimeConsumption: "1 ms",
+            MemoryConsumption: "3496 KiB"
+          },
+          Stdout: failed ? "" : finished ? "3\n" : "",
+          Stderr: failed ? "main.cpp:1:13: error: invalid use of 'this' in non-member function" : ""
+        })
+      });
+    });
+    await installAceFixture(context);
+    await configureExtension(context, url);
+
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.bringToFront();
+    const overlay = page.locator(OVERLAY);
+    await expect(overlay).toHaveCount(1, { timeout: 20_000 });
+    const frame = page.frameLocator(OVERLAY);
+    await expect(frame.locator("#ma-editor .monaco-editor")).toBeVisible({ timeout: 20_000 });
+    await expect(frame.locator("#ma-selftest")).toBeVisible();
+
+    // The overlay grows into page space that the spacer reserves below #editor.
+    // The height arrives through a rAF height report, a page-side spacer, and a
+    // geometry frame, so poll instead of sampling once.
+    await expect
+      .poll(async () => Math.round((await overlay.boundingBox())?.height ?? 0))
+      .toBeGreaterThan(500);
+
+    // An empty log must not reserve a dark band under the three editors.
+    await expect(frame.locator("#ma-selftest-error")).toBeHidden();
+
+    // Collapsing returns the reserved space to the code editor; the floating
+    // button is the way back.
+    await frame.locator('[data-selftest-action="collapse"]').click();
+    await expect(frame.locator("#ma-selftest")).toBeHidden();
+    await expect
+      .poll(async () => Math.round((await overlay.boundingBox())?.height ?? 0))
+      .toBeLessThan(500);
+    await frame.locator('[data-selftest-action="expand"]').click();
+    await expect(frame.locator("#ma-selftest")).toBeVisible();
+    await expect
+      .poll(async () => Math.round((await overlay.boundingBox())?.height ?? 0))
+      .toBeGreaterThan(500);
+
+    await expect(frame.locator("[data-sample-index]")).toHaveCount(2);
+    // Two chips fit, so no fade or arrow is offered and nothing scrolls.
+    await expect(frame.locator(".ma-selftest-samples-edge")).toHaveCount(2);
+    await expect(frame.locator(".ma-selftest-samples")).not.toHaveAttribute(
+      "data-overflow",
+      /.+/
+    );
+    const firstSample = frame.locator('[data-sample-index="1"]');
+    await expect(firstSample).toHaveText("#1");
+    await firstSample.click();
+    await expect.poll(() => selfTestLine(frame, "input")).toBe("1 2");
+    await expect.poll(() => selfTestLine(frame, "expected")).toBe("3");
+    expect(await nativeAceText(page)).toBe(INITIAL_TEXT);
+
+    await frame.locator('[data-selftest-action="run"]').click();
+    const status = frame.locator("#ma-selftest-status");
+    await expect(status).toHaveAttribute("data-verdict", "accepted", { timeout: 20_000 });
+    await expect(status).toHaveCSS("color", "rgb(82, 196, 26)");
+    await expect.poll(() => selfTestLine(frame, "output")).toBe("3");
+
+    expect(postedBodies).toHaveLength(1);
+    const post = postedBodies[0];
+    expect(post?.get("csrf_token")).toBe("fixture-token");
+    expect(post?.get("data.LanguageId")).toBe("6017");
+    expect(post?.get("sourceCode")).toBe(INITIAL_TEXT);
+    expect(post?.get("input")).toBe("1 2");
+
+    // A different expectation must be reported as a wrong answer.
+    await frame.locator("#ma-selftest-expected .monaco-editor .view-lines").click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("4");
+    await frame.locator('[data-selftest-action="run"]').click();
+    await expect(status).toHaveAttribute("data-verdict", "wrong-answer", { timeout: 20_000 });
+    await expect(status).toHaveCSS("color", "rgb(231, 76, 60)");
+
+    // Emptying the expectation turns the next run into a run-only test.
+    await frame.locator("#ma-selftest-expected .monaco-editor .view-lines").click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Backspace");
+    await frame.locator('[data-selftest-action="run"]').click();
+    await expect(status).toHaveAttribute("data-verdict", "finished", { timeout: 20_000 });
+    await expect.poll(() => selfTestLine(frame, "output")).toBe("3");
+    expect(postedBodies).toHaveLength(3);
+
+    // The compiler log belongs in the output pane; the strip stays empty.
+    compileError = true;
+    await frame
+      .locator("#ma-editor .monaco-editor .view-lines")
+      .click({ position: { x: 16, y: 10 } });
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText("int main(){ this is not cpp }");
+    await frame.locator('[data-selftest-action="run"]').click();
+    await expect(status).toHaveAttribute("data-verdict", "compile-error", { timeout: 20_000 });
+    await expect(status).toHaveCSS("color", "rgb(250, 219, 20)");
+    await expect.poll(() => selfTestLine(frame, "output")).toContain("main.cpp:1:13: error");
+    await expect(frame.locator("#ma-selftest-error")).toBeHidden();
+    expect(postedBodies).toHaveLength(4);
+    expect(postedBodies[3]?.get("sourceCode")).toBe("int main(){ this is not cpp }");
+  } finally {
+    await context.close();
+    await rm(profile, { recursive: true, force: true });
+  }
+});

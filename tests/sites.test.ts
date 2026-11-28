@@ -8,6 +8,7 @@ import {
   atCoderProblemKey,
   atCoderStableOptionId
 } from "../extension/src/sites/atcoder";
+import { extractAtCoderSamples } from "../extension/src/sites/atcoder-samples";
 import {
   createCodeforcesBridge,
   codeforcesAccountScope,
@@ -1420,6 +1421,28 @@ describe("AtCoder adapter", () => {
 /* ------------------------------------------------------------------ */
 /* Codeforces                                                         */
 /* ------------------------------------------------------------------ */
+
+describe("AtCoder sample extraction", () => {
+  it("reads the numbered sample pairs from the task statement", () => {
+    const { doc } = loadFixture(
+      "atcoder-task.html",
+      "https://atcoder.jp/contests/abc483/tasks/abc483_a"
+    );
+    const samples = extractAtCoderSamples(doc as unknown as Document);
+    expect(samples).toEqual([
+      { input: "1 2", output: "3" },
+      { input: "10 20", output: "30" }
+    ]);
+  });
+
+  it("returns nothing when the page has no task statement", () => {
+    const { doc } = loadFixture(
+      "atcoder.html",
+      "https://atcoder.jp/contests/abc380/submit"
+    );
+    expect(extractAtCoderSamples(doc as unknown as Document)).toEqual([]);
+  });
+});
 
 describe("Codeforces adapter", () => {
   function setup() {

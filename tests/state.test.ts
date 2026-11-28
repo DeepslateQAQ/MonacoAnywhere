@@ -170,6 +170,7 @@ describe("stored settings normalization", () => {
       extraIncludeDirs: [],
       editorFontFamily: "monospace",
       editorTheme: "vs-dark",
+      editorTabSize: 4,
       onboardingComplete: false
     });
     expect("unexpectedField" in settings).toBe(false);
@@ -339,5 +340,37 @@ describe("defaults", () => {
     expect(DEFAULT_SETTINGS.backend).toBeNull();
     expect(DEFAULT_SETTINGS.onboardingComplete).toBe(false);
     expect(DEFAULT_SETTINGS.hiddenPauseMs).toBe(30_000);
+  });
+
+  it("indents with four spaces, the common OI habit", () => {
+    expect(DEFAULT_SETTINGS.editorTabSize).toBe(4);
+  });
+});
+
+describe("tab width", () => {
+  it("accepts every in-range width and rejects the rest", async () => {
+    expect((await updateSettings({ editorTabSize: 2 })).editorTabSize).toBe(2);
+    expect((await updateSettings({ editorTabSize: 8 })).editorTabSize).toBe(8);
+
+    const rejected = await updateSettings({
+      editorTabSize: 0
+    } as unknown as Partial<Settings>);
+    expect(rejected.editorTabSize).toBe(8);
+
+    const tooWide = await updateSettings({
+      editorTabSize: 9
+    } as unknown as Partial<Settings>);
+    expect(tooWide.editorTabSize).toBe(8);
+
+    const fractional = await updateSettings({
+      editorTabSize: 3.5
+    } as unknown as Partial<Settings>);
+    expect(fractional.editorTabSize).toBe(8);
+  });
+
+  it("falls back to the default for a malformed stored value", () => {
+    expect(normalizeSettings({ editorTabSize: 99 }).editorTabSize).toBe(4);
+    expect(normalizeSettings({ editorTabSize: "4" }).editorTabSize).toBe(4);
+    expect(normalizeSettings({ editorTabSize: 6 }).editorTabSize).toBe(6);
   });
 });

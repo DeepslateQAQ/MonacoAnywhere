@@ -28,6 +28,19 @@ The project is licensed `AGPL-3.0-only`.
   pages including `/problemset/submit/<id>/<letter>`), and Hydro (submit
   textarea and the online IDE reached with Alt+E) are taken over with element
   hiding, exact restore, and bidirectional text/language sync.
+- AtCoder task pages get a self-test panel directly below the code editor: three
+  plain-text Monaco editors (sample input, expected output, read-only program
+  output), Run, Clear and Collapse, and one button per sample pair lifted from
+  the task statement. The overlay reserves the panel's height in the page
+  layout, so the content below the editor moves down instead of being covered;
+  collapsing gives that space back to the code editor and leaves a floating
+  button that reopens the panel. Runs go through the page's own Custom Test
+  service with the signed-in session and the page's current language. The panel
+  reports AC or WA after ignoring end-of-line whitespace and trailing blank
+  lines, writes a compiler log into the output pane for a compile error, and
+  keeps runtime errors, time limits, truncated output, and transport failures
+  in a log strip that stays hidden while it is empty. The panel's editors are
+  plain text only: no language session is attached to them.
 - Hydro deployments are identified from `data-app="Hydro"`, not a fixed domain.
   The online IDE keeps its problem URL; detection also checks the
   `mode--scratchpad` body state. Its unnamed `<select class="select">` language
@@ -59,6 +72,9 @@ The project is licensed `AGPL-3.0-only`.
 - The default editor font is CSS `monospace`, so the editor uses the user's
   browser-configured monospace font. A custom CSS font stack can be entered in
   settings; the legacy built-in default is migrated to `monospace`.
+- Indentation width is a setting (`Tab width`, 2–8 spaces, saved with the rest
+  of the form) and defaults to 4 spaces, the usual competitive-programming
+  habit. It applies to the main editor and to the self-test pane.
 - The standalone editor opens a blank C++ workspace, exposes the same seven
   standard choices, and restarts local clangd when the standard changes.
   VS Code-like shortcuts include Ctrl/Cmd+Shift+P (command palette), F1,
@@ -128,7 +144,10 @@ from `dist/`:
   mirror typing back to the site, and restore the native editor on teardown.
 - AtCoder submit and Codeforces `/problemset/submit/1/A` mount over their native
   editors; Codeforces language changes update the site select (`GNU G++23 14.2`)
-  and the shared toolbar profile.
+  and the shared toolbar profile. The end-to-end suite also drives the AtCoder
+  self-test panel against mocked custom-test endpoints, asserting sample fill,
+  the AC/WA/run-only verdicts with their palette colors, and the recorded
+  submission body.
 - A private Hydro deployment is detected from `data-app="Hydro"`. Both the
   submit textarea and the Alt+E online IDE mount. The IDE's unnamed
   `select.select` yields `C++14`, the site language remains in sync, and WASM
@@ -153,6 +172,21 @@ from `dist/`:
   extension; it is disclosed here instead of being hidden. AtCoder could not be
   submitted from a guest session; its editor and language sync were verified
   only.
+- The self-test panel was exercised against the live AtCoder custom test
+  service on `/contests/abc380/tasks/abc380_a` with a signed-in session. The
+  panel appeared directly below the editor, exposed all four statement samples,
+  and filled `123233` / `Yes` from `#1`; collapsing its layout spacer shortened
+  the document by exactly the 196 px it had reserved. With a real solution the
+  run reported `AC · 1 ms · 3460 KiB` and printed `Yes`; changing the expected
+  output to `No` reported `WA · 1 ms · 3420 KiB`; emptying it reported the
+  run-only `Finished` verdict with the same output; and replacing the code with
+  `int main(){ this is not cpp }` reported `CE` with the live GCC log in the
+  output pane. Collapsing the panel measured the overlay at 425 px instead of
+  621 px, left a 40×40 floating button at the editor's bottom-right corner, and
+  restored 621 px when that button was pressed. Site sync kept working across
+  those runs: AtCoder's own Ace
+  value matched the editor text afterwards. The panel's three editors stay
+  plain text; no language session is created for them.
 - Light and dark preferences render; the shared controls keep keyboard focus,
   reduced-motion behavior, and focus restoration in unit tests.
 
@@ -308,6 +342,11 @@ the overlay and the site LSP cannot compete. No server-side change is involved.
 - Manifest `key` is a committed RSA **public** key. The matching private key is
   never committed. The browser's extension ID is derived from the public-key
   SHA-256 and is written to `extension-id.txt`.
+- A packaged `.crx` must be signed with the private key that pairs with that
+  manifest key, otherwise the browser installs a second extension instead of
+  upgrading. The PEM therefore lives outside the repository, in the ignored
+  `release/` directory, and both the build and the native-host installer read
+  the ID from `extension-id.txt`, so they cannot drift apart.
 - The extension CSP permits local WASM evaluation, extension workers, loopback
   connections, and the named data-release hosts only. Workers are addressed
   through `chrome.runtime.getURL`; no `blob:` worker is required.

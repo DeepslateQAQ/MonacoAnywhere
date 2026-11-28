@@ -10,7 +10,7 @@
  * The subset is requested at build time from the official Google Fonts CSS2
  * API and committed here; no runtime request is made.
  * Glyphs: code, settings, download, check, close, error, info, pause,
- * play_arrow, terminal, sync.
+ * play_arrow, restart_alt, expand_more, science, terminal, sync.
  */
 @font-face {
   font-family: "Material Symbols Rounded";

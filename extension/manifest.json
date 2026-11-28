@@ -2,10 +2,10 @@
   "manifest_version": 3,
   "name": "MonacoAnywhere",
   "short_name": "MonacoAnywhere",
-  "version": "0.1.0",
+  "version": "0.1.3",
   "description": "Monaco editor and C++ language services (clangd) for online judges on desktop Chromium.",
   "minimum_chrome_version": "137",
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzZVfDrvJ9x2OCmQgRx4qfltuzXELfJKAnlT75etrykq3x8uTnK/UmIeq+fRLv56kI7+oM3mNebN6jfiWA4Tx/g9mpVqV6fIaj3Ok4A1LSEyhVFnocNW4iU3cmqaKktTTCcOQ7km/WwlF//1dJ8KP1cXEHnPwPoW6m24eUTvBVXvPq2zb1HuadN8bTcgbGYPsKM/L8AtQoROM8vRm3gfMFrwcq7lyc6vnTpIDgha32PNHKy71IdBbEESWN26XB5FFqzAI8GQVk5/GWgCtntypWVd3p2WUpeAG6L1nDZsoEfzFsltVlDfObikYIw9CntoOP08nlXVOVBmtfIm/m6s/aQIDAQAB",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtZAy7Mow83VyMUoiTwbA5e0Whtsmu+bXAkfWPPj/11f8XgTO9KR7ztho/iN8JC59KZKEs+Q0AVz3Xz/EQDbg0FNEklhIqi98sDN3/uC0Z7Gvos7Fd070u6Bsgeqont6O01TTZikHu1LkHN1tBxaKfLyzwft4IX9UKzIYO/niOU1WH//ebOGzOr77unbZcxyw0629zHT/zoXnTGt+irsCCWkgmLpKRYe/fzCdI4Pf7PwS1bOUOd6NClNJwLpwK9m/JPDQyoTqYjGIIGQBiH5qPTeL0+fsO+YZzpEqqgE2xV4jYubNUVfKfiLHGlbwcTe1hhRyCYruMv9WSjlrMMjwhQIDAQAB",
   "permissions": [
     "activeTab",
     "storage",

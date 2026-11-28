@@ -9,6 +9,8 @@ import { isRecord } from "../lsp/json.js";
  */
 export const SITE_PROTOCOL_MARKER = 1;
 export const SITE_MESSAGE_LIMIT = 1024 * 1024;
+/** Per-field ceiling AtCoder applies to a custom-test submission. */
+export const ATCODER_CUSTOM_TEST_TEXT_LIMIT = 512 * 1024;
 
 export type SiteId = "luogu" | "atcoder" | "codeforces" | "hydro" | "generic";
 export type EditorKind =
@@ -24,6 +26,47 @@ export type SiteRemoteState =
   | "suspended"
   | "reload-required"
   | "unsupported";
+
+/** One sample pair lifted from the task statement; `output` may be empty. */
+export interface SiteSelfTestSample {
+  readonly input: string;
+  readonly output: string;
+}
+
+/**
+ * One completed custom-test run. The content script bounds every field, so the
+ * editor can render it without re-checking sizes.
+ */
+export interface SiteSelfTestResult {
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly exitCode: number;
+  readonly time: string;
+  readonly memory: string;
+  readonly compileError: boolean;
+  readonly truncated: boolean;
+}
+
+/** Why a self-test produced no result at all. */
+export type SiteSelfTestFailure =
+  | "auth"
+  | "rejected"
+  | "timeout"
+  | "network"
+  | "busy"
+  | "no-contest"
+  | "no-language"
+  | "no-token"
+  | "too-large";
+
+/** Terminal state of one self-test request, success or failure. */
+export type SiteSelfTestOutcome = {
+  readonly requestId: number;
+  readonly ok: boolean;
+  readonly result?: SiteSelfTestResult;
+  readonly failure?: SiteSelfTestFailure;
+  readonly detail?: string;
+};
 
 export interface EditorSlotInfo {
   slotId: string;
@@ -111,7 +154,15 @@ export type EditorToContent =
   | { __ma: 1; type: "ma/modal-open" }
   | { __ma: 1; type: "ma/modal-close" }
   | { __ma: 1; type: "ma/editor-ready-session" }
-  | { __ma: 1; type: "ma/editor-status"; state: string; detail?: string };
+  | { __ma: 1; type: "ma/editor-status"; state: string; detail?: string }
+  | {
+      __ma: 1;
+      type: "ma/selftest-run";
+      requestId: number;
+      source: string;
+      input: string;
+    }
+  | { __ma: 1; type: "ma/selftest-resize"; height: number };
 
 export type ContentToEditor =
   | { __ma: 1; type: "ma/site-context"; context: SiteContext }
@@ -128,7 +179,21 @@ export type ContentToEditor =
       standard: string;
       options: LanguageOptionInfo[];
     }
-  | { __ma: 1; type: "ma/site-remote"; state: SiteContext["siteRemote"] };
+  | { __ma: 1; type: "ma/site-remote"; state: SiteContext["siteRemote"] }
+  | {
+      __ma: 1;
+      type: "ma/selftest-samples";
+      samples: SiteSelfTestSample[];
+    }
+  | {
+      __ma: 1;
+      type: "ma/selftest-result";
+      requestId: number;
+      ok: boolean;
+      result?: SiteSelfTestResult;
+      failure?: SiteSelfTestFailure;
+      detail?: string;
+    };
 
 export function isMarkedMessage(value: unknown): value is Record<string, unknown> {
   return isRecord(value) && value.__ma === SITE_PROTOCOL_MARKER;
@@ -151,6 +216,22 @@ export function isEditorToContent(value: unknown): value is EditorToContent {
       return true;
     case "ma/editor-status":
       return typeof value.state === "string";
+    case "ma/selftest-run":
+      return (
+        Number.isSafeInteger(value.requestId) &&
+        (value.requestId as number) > 0 &&
+        typeof value.source === "string" &&
+        value.source.length <= SITE_MESSAGE_LIMIT &&
+        typeof value.input === "string" &&
+        value.input.length <= SITE_MESSAGE_LIMIT
+      );
+    case "ma/selftest-resize":
+      return (
+        typeof value.height === "number" &&
+        Number.isFinite(value.height) &&
+        value.height >= 0 &&
+        value.height <= 1_024
+      );
     default:
       return false;
   }
@@ -202,9 +283,72 @@ export function isContentToMain(value: unknown): value is ContentToMain {
   }
 }
 
+export function isSiteSelfTestResult(value: unknown): value is SiteSelfTestResult {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.stdout === "string" &&
+    typeof value.stderr === "string" &&
+    typeof value.time === "string" &&
+    typeof value.memory === "string" &&
+    Number.isInteger(value.exitCode) &&
+    typeof value.compileError === "boolean" &&
+    typeof value.truncated === "boolean"
+  );
+}
+
+const SELF_TEST_FAILURES: Record<SiteSelfTestFailure, true> = {
+  auth: true,
+  rejected: true,
+  timeout: true,
+  network: true,
+  busy: true,
+  "no-contest": true,
+  "no-language": true,
+  "no-token": true,
+  "too-large": true
+};
+
+export function isSiteSelfTestFailure(
+  value: unknown
+): value is SiteSelfTestFailure {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(SELF_TEST_FAILURES, value)
+  );
+}
+
 export function isContentToEditor(value: unknown): value is ContentToEditor {
   if (!isMarkedMessage(value) || typeof value.type !== "string") return false;
   if (value.type === "ma/native-text") return typeof value.text === "string";
+  if (value.type === "ma/selftest-samples") {
+    const samples = value.samples;
+    return (
+      Array.isArray(samples) &&
+      samples.length <= 20 &&
+      samples.every(
+        (entry) =>
+          isRecord(entry) &&
+          typeof entry.input === "string" &&
+          typeof entry.output === "string"
+      )
+    );
+  }
+  if (value.type === "ma/selftest-result") {
+    if (
+      !Number.isSafeInteger(value.requestId) ||
+      (value.requestId as number) <= 0 ||
+      typeof value.ok !== "boolean"
+    ) {
+      return false;
+    }
+    if (value.ok) {
+      return isSiteSelfTestResult(value.result);
+    }
+    return (
+      isSiteSelfTestFailure(value.failure) &&
+      (value.detail === undefined || typeof value.detail === "string")
+    );
+  }
   if (value.type === "ma/site-remote") {
     return ["none", "active", "suspended", "reload-required", "unsupported"].includes(
       String(value.state)

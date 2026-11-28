@@ -19,6 +19,7 @@ import {
   type Settings
 } from "../background/state.js";
 import {
+  ATCODER_CUSTOM_TEST_TEXT_LIMIT,
   isEditorSlotInfo,
   isMarkedMessage,
   SITE_MESSAGE_LIMIT,
@@ -26,9 +27,18 @@ import {
   type EditorSlotInfo,
   type SiteCommand,
   type SiteContext,
-  type SiteResultData
+  type SiteResultData,
+  type SiteSelfTestFailure,
+  type SiteSelfTestResult,
+  type SiteSelfTestSample
 } from "../shared/site-protocol.js";
 import { isEditorToContent } from "../shared/site-protocol.js";
+import {
+  CustomTestError,
+  runAtCoderCustomTest,
+  type CustomTestOptions
+} from "./atcoder-custom-test.js";
+import { extractAtCoderSamples } from "../sites/atcoder-samples.js";
 import {
   LanguageSync,
   normalizeCurrentOptionId,
@@ -81,6 +91,15 @@ const MAX_CONTEXT_KEY_LENGTH = 1_024;
 const MAX_TEXT_LENGTH = SITE_MESSAGE_LIMIT - 2_048;
 const MAX_PENDING_EDITOR_MESSAGES = 32;
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
+// AtCoder's custom test is slow to compile, and the transport already stops
+// itself; this is the outer bound so a hung page cannot hold the panel open.
+const SELF_TEST_TIMEOUT_MS = 75_000;
+const SELF_TEST_LOCK = "monacoanywhere:atcoder:custom-test";
+const MAX_SELF_TEST_OUTPUT_LENGTH = 65_536;
+const MAX_SELF_TEST_STAT_LENGTH = 64;
+const MAX_SELF_TEST_LANGUAGE_LENGTH = 64;
+const MAX_SELF_TEST_CSRF_LENGTH = 512;
+const CONTEST_ID = /^[A-Za-z0-9_-]{1,128}$/u;
 
 const prefersChinese = navigator.language.toLowerCase().startsWith("zh");
 
@@ -218,6 +237,28 @@ function format(template: string, values: Record<string, string>): string {
 function bridgeDetail(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   return text.length > 180 ? `${text.slice(0, 177)}…` : text;
+}
+
+/**
+ * Bound what a custom test can send back. The editor's message parser rejects
+ * anything above these limits, so the content script truncates instead of
+ * losing a result the user waited for.
+ */
+function clampSelfTestResult(result: SiteSelfTestResult): SiteSelfTestResult {
+  const stdout = result.stdout.slice(0, MAX_SELF_TEST_OUTPUT_LENGTH);
+  const stderr = result.stderr.slice(0, MAX_SELF_TEST_OUTPUT_LENGTH);
+  return {
+    stdout,
+    stderr,
+    exitCode: result.exitCode,
+    time: result.time.slice(0, MAX_SELF_TEST_STAT_LENGTH),
+    memory: result.memory.slice(0, MAX_SELF_TEST_STAT_LENGTH),
+    compileError: result.compileError,
+    truncated:
+      result.truncated ||
+      stdout.length !== result.stdout.length ||
+      stderr.length !== result.stderr.length
+  };
 }
 
 function readStringField(
@@ -688,6 +729,10 @@ class ContentController {
   private removePickerShortcut: (() => void) | null = null;
   private pickerOpen = false;
 
+  private selfTestRunning = false;
+  private selfTestAbort: AbortController | null = null;
+  private selfTestToken = 0;
+
   private readonly onRuntimeMessage = (
     message: unknown,
     sender: chrome.runtime.MessageSender,
@@ -838,6 +883,160 @@ class ContentController {
     return generation === this.generation;
   }
 
+  /**
+   * Run the editor's code through AtCoder's own custom test.
+   *
+   * The panel asks; this method owns every page-side fact (contest, language,
+   * CSRF token) and the network call, and never caches any of it between runs.
+   * Exactly one run can be in flight per tab, and a second attempt reports
+   * `busy` instead of queueing.
+   */
+  private async runSelfTest(message: {
+    readonly requestId: number;
+    readonly source: string;
+    readonly input: string;
+  }): Promise<void> {
+    const requestId = message.requestId;
+    if (
+      !this.mount ||
+      this.page?.site !== "atcoder" ||
+      !this.context ||
+      !this.editorReady
+    ) {
+      return;
+    }
+    if (this.selfTestRunning) {
+      this.sendToEditor({
+        __ma: 1,
+        type: "ma/selftest-result",
+        requestId,
+        ok: false,
+        failure: "busy"
+      });
+      return;
+    }
+
+    const generation = this.generation;
+    const token = ++this.selfTestToken;
+    this.selfTestRunning = true;
+
+    const fail = (failure: SiteSelfTestFailure, detail?: string): void => {
+      if (this.selfTestToken === token) {
+        this.selfTestRunning = false;
+        this.selfTestAbort = null;
+      }
+      if (!this.mount || !this.isCurrent(generation)) return;
+      this.sendToEditor({
+        __ma: 1,
+        type: "ma/selftest-result",
+        requestId,
+        ok: false,
+        failure,
+        ...(detail === undefined ? {} : { detail })
+      });
+    };
+
+    const contest = /^\/contests\/([^/]+)\//u.exec(location.pathname)?.[1] ?? "";
+    if (!CONTEST_ID.test(contest)) {
+      fail("no-contest");
+      return;
+    }
+
+    const selects = document.querySelectorAll<HTMLSelectElement>(
+      'select[name="data.LanguageId"]'
+    );
+    const languageId = selects.length === 1 ? (selects[0]?.value ?? "").trim() : "";
+    if (languageId.length === 0 || languageId.length > MAX_SELF_TEST_LANGUAGE_LENGTH) {
+      fail("no-language");
+      return;
+    }
+
+    let csrfToken = "";
+    for (const input of document.querySelectorAll<HTMLInputElement>(
+      'input[name="csrf_token"]'
+    )) {
+      const value = input.value.trim();
+      if (value.length > 0 && value.length <= MAX_SELF_TEST_CSRF_LENGTH) {
+        csrfToken = value;
+        break;
+      }
+    }
+    if (csrfToken.length === 0) {
+      fail("no-token");
+      return;
+    }
+
+    const encoder = new TextEncoder();
+    if (
+      encoder.encode(message.source).byteLength > ATCODER_CUSTOM_TEST_TEXT_LIMIT ||
+      encoder.encode(message.input).byteLength > ATCODER_CUSTOM_TEST_TEXT_LIMIT
+    ) {
+      fail("too-large");
+      return;
+    }
+
+    const abort = new AbortController();
+    this.selfTestAbort = abort;
+    const timer = window.setTimeout(() => abort.abort(), SELF_TEST_TIMEOUT_MS);
+    const options: CustomTestOptions = {
+      contest,
+      csrfToken,
+      languageId,
+      source: message.source,
+      input: message.input,
+      signal: abort.signal
+    };
+
+    try {
+      const outcome = await this.withCustomTestLock(options);
+      if (outcome === "busy") {
+        fail("busy");
+        return;
+      }
+      const result = clampSelfTestResult(outcome);
+      if (!this.mount || !this.isCurrent(generation)) return;
+      this.sendToEditor({
+        __ma: 1,
+        type: "ma/selftest-result",
+        requestId,
+        ok: true,
+        result
+      });
+    } catch (error) {
+      if (error instanceof CustomTestError) {
+        fail(error.kind, error.detail);
+      } else {
+        fail("network", bridgeDetail(error));
+      }
+    } finally {
+      window.clearTimeout(timer);
+      if (this.selfTestToken === token) {
+        this.selfTestRunning = false;
+        this.selfTestAbort = null;
+      }
+    }
+  }
+
+  /**
+   * Serialize custom-test runs across every frame of this origin. AtCoder keeps
+   * one result slot per contest, so two concurrent runs would overwrite each
+   * other's output; a held lock reports `busy` instead of interleaving.
+   */
+  private async withCustomTestLock(
+    options: CustomTestOptions
+  ): Promise<SiteSelfTestResult | "busy"> {
+    const locks = navigator.locks;
+    if (!locks?.request) {
+      return runAtCoderCustomTest(options);
+    }
+    return locks.request(
+      SELF_TEST_LOCK,
+      { ifAvailable: true },
+      async (lock: Lock | null) =>
+        lock === null ? "busy" : runAtCoderCustomTest(options)
+    );
+  }
+
   private readonly onHistory = (): void => {
     this.checkRoute(false);
   };
@@ -929,6 +1128,12 @@ class ContentController {
         return;
       case "ma/modal-close":
         this.mount?.setModal(false);
+        return;
+      case "ma/selftest-run":
+        void this.runSelfTest(message);
+        return;
+      case "ma/selftest-resize":
+        this.mount?.setExtraHeight(message.height);
         return;
     }
   };
@@ -1052,6 +1257,10 @@ class ContentController {
     }
     this.language?.dispose();
     this.language = null;
+    this.selfTestToken += 1;
+    this.selfTestAbort?.abort();
+    this.selfTestAbort = null;
+    this.selfTestRunning = false;
     this.mount?.destroy();
     this.mount = null;
     this.slot = null;
@@ -1365,6 +1574,15 @@ class ContentController {
     }
 
     this.sendToEditor(contextMessage);
+    let samples: SiteSelfTestSample[] = [];
+    if (page.site === "atcoder") {
+      try {
+        samples = extractAtCoderSamples(document);
+      } catch {
+        samples = [];
+      }
+    }
+    this.sendToEditor({ __ma: 1, type: "ma/selftest-samples", samples });
     if (context.siteRemote !== "none") {
       this.sendToEditor({
         __ma: 1,

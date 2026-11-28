@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { chromium, expect, test, type Page } from "@playwright/test";
 
-const EXTENSION_ID = "jfhnkcfnnbdagonjcigiilmcebadiccf";
+const EXTENSION_ID = "lbblbboeepnenbmfnjllkombmkhjelej";
 const DIST = path.resolve("dist");
 const executablePath =
   process.env.CHROMIUM_EXECUTABLE ?? path.resolve("node_modules/.cache/chromium");
@@ -67,6 +67,24 @@ test("settings page uses a category list and a settings pane", async () => {
     await expect.poll(() => visiblePanels(page)).toEqual(["editor"]);
     expect(await page.locator("#ma-panel-title").textContent()).not.toBe(firstTitle);
     expect(new URL(page.url()).hash).toBe("#editor");
+
+    // Tab width defaults to 4 spaces and persists through Save.
+    const tabSize = page.locator("#ma-editor-tab-size");
+    await expect(tabSize).toHaveValue("4");
+    await expect(tabSize.locator("option")).toHaveCount(7);
+    await tabSize.selectOption("2");
+    await page.locator("#ma-save").click();
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const stored = await chrome.storage.local.get("settings:v1");
+          const settings = stored["settings:v1"] as
+            | { editorTabSize?: number }
+            | undefined;
+          return settings?.editorTabSize ?? null;
+        })
+      )
+      .toBe(2);
 
     // Below 840px the same scaffold shows one pane and navigates on a pick.
     await page.setViewportSize({ width: 720, height: 820 });

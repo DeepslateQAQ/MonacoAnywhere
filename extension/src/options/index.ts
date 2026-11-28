@@ -9,9 +9,12 @@
 
 import {
   DEFAULT_SETTINGS,
+  MAX_EDITOR_TAB_SIZE,
   MAX_HIDDEN_PAUSE_MS,
+  MIN_EDITOR_TAB_SIZE,
   MIN_HIDDEN_PAUSE_MS,
   getSettings,
+  isEditorTabSize,
   markOnboardingComplete,
   subscribeSettings,
   updateSettings,
@@ -434,11 +437,24 @@ function fillForm(settings: Settings): void {
     settings.extraIncludeDirs.join("\n");
   requireElement<HTMLInputElement>("ma-editor-font").value =
     settings.editorFontFamily;
+  requireElement<HTMLSelectElement>("ma-editor-tab-size").value = String(
+    settings.editorTabSize
+  );
   const themeSelect = requireElement<HTMLSelectElement>("ma-editor-theme");
   themeSelect.value = isEditorThemeId(settings.editorTheme)
     ? settings.editorTheme
     : DEFAULT_EDITOR_THEME_ID;
   renderBackendValidation();
+}
+
+function buildTabSizeOptions(): void {
+  const select = requireElement<HTMLSelectElement>("ma-editor-tab-size");
+  for (let size = MIN_EDITOR_TAB_SIZE; size <= MAX_EDITOR_TAB_SIZE; size += 1) {
+    const option = document.createElement("option");
+    option.value = String(size);
+    option.textContent = t("options.tabSize.spaces", { count: size });
+    select.append(option);
+  }
 }
 
 function buildEditorThemeOptions(): void {
@@ -580,6 +596,13 @@ async function savePreferences(): Promise<void> {
     editorTheme: (() => {
       const value = requireElement<HTMLSelectElement>("ma-editor-theme").value;
       return isEditorThemeId(value) ? value : DEFAULT_EDITOR_THEME_ID;
+    })(),
+    editorTabSize: (() => {
+      const value = Number.parseInt(
+        requireElement<HTMLSelectElement>("ma-editor-tab-size").value,
+        10
+      );
+      return isEditorTabSize(value) ? value : DEFAULT_SETTINGS.editorTabSize;
     })()
   };
 
@@ -624,10 +647,14 @@ function syncExternalChanges(next: Settings): void {
   );
   setSegmentedValue("ma-theme-group", THEME_VALUES, next.theme);
   setSegmentedValue("ma-locale-group", LOCALE_VALUES, next.locale);
+  requireElement<HTMLSelectElement>("ma-editor-tab-size").value = String(
+    next.editorTabSize
+  );
   applyUiPreferences(next);
 }
 
 async function initialise(): Promise<void> {
+  buildTabSizeOptions();
   buildEditorThemeOptions();
   currentSettings = await getSettings();
   applyUiPreferences(currentSettings);

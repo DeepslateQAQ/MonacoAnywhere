@@ -28,12 +28,18 @@ export interface Settings {
   extraIncludeDirs: string[];
   editorFontFamily: string;
   editorTheme: string;
+  /** Indentation width in spaces; competitive-programming habits favour 4. */
+  editorTabSize: number;
   onboardingComplete: boolean;
 }
 
 export const SETTINGS_STORAGE_KEY = "settings:v1";
 export const MIN_HIDDEN_PAUSE_MS = 1_000;
 export const MAX_HIDDEN_PAUSE_MS = 86_400_000;
+export const MIN_EDITOR_TAB_SIZE = 2;
+export const MAX_EDITOR_TAB_SIZE = 8;
+/** OI submissions overwhelmingly use 4-space indentation. */
+export const DEFAULT_EDITOR_TAB_SIZE = 4;
 
 const SETTINGS_LOCK_NAME = "monacoanywhere:settings:v1";
 const LEGACY_DEFAULT_EDITOR_FONT_FAMILY =
@@ -56,6 +62,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze<Settings>({
   extraIncludeDirs: Object.freeze([]) as unknown as string[],
   editorFontFamily: DEFAULT_EDITOR_FONT_FAMILY,
   editorTheme: DEFAULT_EDITOR_THEME,
+  editorTabSize: DEFAULT_EDITOR_TAB_SIZE,
   onboardingComplete: false
 });
 
@@ -157,6 +164,15 @@ function normalizeHiddenPause(value: unknown): number {
     : DEFAULT_SETTINGS.hiddenPauseMs;
 }
 
+/** True for an indentation width the editor and the options row can use. */
+export function isEditorTabSize(value: unknown): value is number {
+  return (
+    Number.isInteger(value) &&
+    (value as number) >= MIN_EDITOR_TAB_SIZE &&
+    (value as number) <= MAX_EDITOR_TAB_SIZE
+  );
+}
+
 /**
  * Turn any stored or patch value into a complete, honest Settings object.
  * Unknown fields are dropped; invalid fields fall back to defaults (stored
@@ -189,6 +205,9 @@ export function normalizeSettings(value: unknown): Settings {
       source.editorTheme,
       DEFAULT_SETTINGS.editorTheme
     ),
+    editorTabSize: isEditorTabSize(source.editorTabSize)
+      ? source.editorTabSize
+      : DEFAULT_SETTINGS.editorTabSize,
     // A completion with no selected backend cannot correspond to a real
     // validation, so it is discarded rather than advertised.
     onboardingComplete: source.onboardingComplete === true && backend !== null
@@ -277,6 +296,10 @@ function applyPatch(current: Settings, patch: Partial<Settings>): Settings {
       current.editorTheme
     );
   }
+  const tabSizeCandidate = source.editorTabSize;
+  if (isEditorTabSize(tabSizeCandidate)) {
+    next.editorTabSize = tabSizeCandidate;
+  }
 
   // onboardingComplete is intentionally not copied from the patch.
   if (
@@ -301,6 +324,7 @@ function settingsEqual(a: Settings, b: Settings): boolean {
     (a.clangdPath ?? "") !== (b.clangdPath ?? "") ||
     a.editorFontFamily !== b.editorFontFamily ||
     a.editorTheme !== b.editorTheme ||
+    a.editorTabSize !== b.editorTabSize ||
     a.onboardingComplete !== b.onboardingComplete ||
     !sameStringArray(a.queryDriverAllowlist, b.queryDriverAllowlist) ||
     !sameStringArray(a.extraIncludeDirs, b.extraIncludeDirs)

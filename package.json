@@ -1,6 +1,6 @@
 {
   "name": "monaco-anywhere",
-  "version": "0.1.0",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "description": "Monaco editor and real C++ language services for online judge editors (Chromium MV3 extension).",

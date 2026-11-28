@@ -150,6 +150,39 @@ export const messages = {
   "editor.site.siteTextChanged":
     "The site editor changed while you had unsent edits. Your editor text was kept—check the site editor before submitting.",
 
+  "selftest.ariaLabel": "AtCoder self-test",
+  "selftest.input": "Sample input",
+  "selftest.expected": "Expected output",
+  "selftest.output": "Program output",
+  "selftest.run": "Run",
+  "selftest.running": "Running…",
+  "selftest.clear": "Clear",
+  "selftest.collapse": "Collapse self-test",
+  "selftest.expand": "Show self-test",
+  "selftest.fillSample": "Fill sample {index}",
+  "selftest.scrollBack": "Earlier samples",
+  "selftest.scrollForward": "Later samples",
+  "selftest.verdict.accepted": "AC",
+  "selftest.verdict.wrongAnswer": "WA",
+  "selftest.verdict.compileError": "Compilation error (CE)",
+  "selftest.verdict.runtimeError": "Runtime error (RE)",
+  "selftest.verdict.timeLimitExceeded": "Time limit exceeded (TLE)",
+  "selftest.verdict.finished": "Finished",
+  "selftest.verdict.truncated": "Output truncated",
+  "selftest.status.failed": "Self-test failed",
+  "selftest.error.auth": "Sign in to AtCoder before running a self-test.",
+  "selftest.error.rejected": "AtCoder rejected the self-test: {detail}",
+  "selftest.error.timeout": "Timed out waiting for the self-test result.",
+  "selftest.error.network": "Self-test request failed: {detail}",
+  "selftest.error.busy": "Another self-test is already running.",
+  "selftest.error.noContest":
+    "This page has no contest ID, so a self-test cannot run.",
+  "selftest.error.noLanguage": "No AtCoder language selector was found.",
+  "selftest.error.noToken":
+    "Couldn't read the page's CSRF token. Reload and try again.",
+  "selftest.error.tooLarge":
+    "Code or input exceeds AtCoder's 512 KiB limit.",
+
   "onboarding.pageTitle": "MonacoAnywhere setup",
   "onboarding.eyebrow": "MonacoAnywhere · {mode}",
   "onboarding.title": "Set up MonacoAnywhere",
@@ -353,6 +386,10 @@ export const messages = {
   "options.editorFont.label": "Editor font family",
   "options.editorFont.help":
     "Enter monospace to use your browser's default, or provide a CSS font stack.",
+  "options.tabSize.label": "Tab width",
+  "options.tabSize.help":
+    "Spaces per indentation level, applied to the editor and the self-test pane.",
+  "options.tabSize.spaces": "{count} spaces",
   "options.editorTheme.label": "Editor theme",
   "options.queryDriver.label": "query-driver allowlist",
   "options.queryDriver.placeholder": "One glob per line, or comma-separated",

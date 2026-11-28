@@ -19,6 +19,8 @@ import { SITE_MESSAGE_LIMIT } from "../shared/site-protocol.js";
 
 const OVERLAY_ATTRIBUTE = "data-monaco-anywhere-overlay";
 const OVERLAY_ID = "monacoanywhere-editor-overlay";
+const SPACER_ATTRIBUTE = "data-monaco-anywhere-selftest-spacer";
+const MAX_EXTRA_HEIGHT = 1_024;
 const MAX_SELECTOR_LENGTH = 1024;
 
 export interface OverlayMount {
@@ -29,6 +31,11 @@ export interface OverlayMount {
   post(message: ContentToEditor): boolean;
   /** Temporarily cover the page so editor dialogs center on the page. */
   setModal(active: boolean): void;
+  /**
+   * Reserve page space directly below the covered element, so content the
+   * overlay grows into pushes the page down instead of hiding it.
+   */
+  setExtraHeight(height: number): void;
   destroy(): void;
 }
 
@@ -118,6 +125,8 @@ class ConnectedOverlay implements OverlayMount {
   private frameRequest = 0;
   private destroyed = false;
   private modal = false;
+  private extraHeight = 0;
+  private spacer: HTMLDivElement | null = null;
 
   constructor(
     slot: EditorSlotInfo,
@@ -219,8 +228,46 @@ class ConnectedOverlay implements OverlayMount {
     this.wrapper.style.setProperty("left", `${left}px`, "important");
     this.wrapper.style.setProperty("top", `${top}px`, "important");
     this.wrapper.style.setProperty("width", `${width}px`, "important");
-    this.wrapper.style.setProperty("height", `${height}px`, "important");
+    this.wrapper.style.setProperty(
+      "height",
+      `${height + this.extraHeight}px`,
+      "important"
+    );
     this.wrapper.style.setProperty("visibility", "visible", "important");
+  }
+
+  setExtraHeight(height: number): void {
+    if (this.destroyed) return;
+    const next = Number.isFinite(height)
+      ? Math.min(MAX_EXTRA_HEIGHT, Math.max(0, Math.round(height)))
+      : 0;
+    if (next === this.extraHeight && (next === 0 || this.spacer?.isConnected)) {
+      return;
+    }
+    this.extraHeight = next;
+    if (next <= 0) {
+      this.spacer?.remove();
+    } else {
+      const spacer = this.spacer ?? this.createSpacer();
+      spacer.style.setProperty("height", `${next}px`, "important");
+      if (!spacer.isConnected && this.target.isConnected) {
+        this.target.insertAdjacentElement("afterend", spacer);
+      }
+    }
+    this.schedule();
+  }
+
+  private createSpacer(): HTMLDivElement {
+    const spacer = document.createElement("div");
+    spacer.setAttribute(SPACER_ATTRIBUTE, "");
+    spacer.style.setProperty("display", "block", "important");
+    spacer.style.setProperty("margin", "0", "important");
+    spacer.style.setProperty("padding", "0", "important");
+    spacer.style.setProperty("border", "0", "important");
+    spacer.style.setProperty("visibility", "hidden", "important");
+    spacer.style.setProperty("pointer-events", "none", "important");
+    this.spacer = spacer;
+    return spacer;
   }
 
   post(message: ContentToEditor): boolean {
@@ -283,6 +330,7 @@ class ConnectedOverlay implements OverlayMount {
       this.frameRequest = 0;
     }
     this.wrapper.remove();
+    this.spacer?.remove();
     if (this.target.isConnected) {
       restoreStyle(this.target, "visibility", this.savedTargetVisibility);
     }
