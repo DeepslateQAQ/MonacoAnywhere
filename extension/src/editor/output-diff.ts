@@ -34,13 +34,15 @@ function splitLines(text: string): string[] {
  *
  * Lines present on both sides (in order) stay unmarked; lines only on one side
  * are reported, so a single inserted line does not mark the whole rest of the
- * file. Returns nothing when either side is empty (run-only runs and empty
- * output have nothing meaningful to diff) or when the input is too large.
+ * file. An empty expected output means the user asked for a run without a
+ * verdict, so there is nothing to compare; an empty *actual* output is a real
+ * answer (the program printed nothing) and marks every expected line. Returns
+ * nothing when the input is too large.
  */
 export function diffOutputLines(expected: string, actual: string): OutputDiff {
   const expectedLines = splitLines(expected);
   const actualLines = splitLines(actual);
-  if (expectedLines.length === 0 || actualLines.length === 0) {
+  if (expectedLines.length === 0) {
     return EMPTY;
   }
   if (expectedLines.length > MAX_DIFF_LINES || actualLines.length > MAX_DIFF_LINES) {

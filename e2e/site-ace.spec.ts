@@ -374,11 +374,16 @@ test("runs an AtCoder self-test through the custom test service", async () => {
     await expect.poll(() => selfTestLine(frame, "expected")).toBe("3");
     expect(await nativeAceText(page)).toBe(INITIAL_TEXT);
 
+    // The small editors carry line numbers, like a real submission view.
+    await expect(frame.locator("#ma-selftest-input .line-numbers")).toBeVisible();
+
     await frame.locator('[data-selftest-action="run"]').click();
     const status = frame.locator("#ma-selftest-status");
     await expect(status).toHaveAttribute("data-verdict", "accepted", { timeout: 20_000 });
     await expect(status).toHaveCSS("color", "rgb(82, 196, 26)");
     await expect.poll(() => selfTestLine(frame, "output")).toBe("3");
+    // Nothing to mark when the output matches.
+    await expect(frame.locator(".ma-selftest-line-mismatch")).toHaveCount(0);
 
     expect(postedBodies).toHaveLength(1);
     const post = postedBodies[0];
@@ -394,6 +399,13 @@ test("runs an AtCoder self-test through the custom test service", async () => {
     await frame.locator('[data-selftest-action="run"]').click();
     await expect(status).toHaveAttribute("data-verdict", "wrong-answer", { timeout: 20_000 });
     await expect(status).toHaveCSS("color", "rgb(231, 76, 60)");
+    // Both sides mark the line that disagrees, so the mistake is visible.
+    await expect(
+      frame.locator("#ma-selftest-expected .ma-selftest-line-mismatch")
+    ).toHaveCount(1);
+    await expect(
+      frame.locator("#ma-selftest-output .ma-selftest-line-mismatch")
+    ).toHaveCount(1);
 
     // Emptying the expectation turns the next run into a run-only test.
     await frame.locator("#ma-selftest-expected .monaco-editor .view-lines").click();

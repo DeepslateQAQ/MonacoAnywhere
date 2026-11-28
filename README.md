@@ -29,18 +29,21 @@ The project is licensed `AGPL-3.0-only`.
   textarea and the online IDE reached with Alt+E) are taken over with element
   hiding, exact restore, and bidirectional text/language sync.
 - AtCoder task pages get a self-test panel directly below the code editor: three
-  plain-text Monaco editors (sample input, expected output, read-only program
-  output), Run, Clear and Collapse, and one button per sample pair lifted from
-  the task statement. The overlay reserves the panel's height in the page
-  layout, so the content below the editor moves down instead of being covered;
-  collapsing gives that space back to the code editor and leaves a floating
-  button that reopens the panel. Runs go through the page's own Custom Test
-  service with the signed-in session and the page's current language. The panel
-  reports AC or WA after ignoring end-of-line whitespace and trailing blank
-  lines, writes a compiler log into the output pane for a compile error, and
-  keeps runtime errors, time limits, truncated output, and transport failures
-  in a log strip that stays hidden while it is empty. The panel's editors are
-  plain text only: no language session is attached to them.
+  numbered plain-text Monaco editors (sample input, expected output, read-only
+  program output), icon buttons for Run, Clear and Collapse, and one chip per
+  sample pair lifted from the task statement. The overlay reserves the panel's
+  height in the page layout, so the content below the editor moves down instead
+  of being covered; collapsing gives that space back to the code editor and
+  leaves a floating button that reopens the panel. Sample chips scroll with
+  gradient edges and arrows rather than a scrollbar. Runs go through the page's
+  own Custom Test service with the signed-in session and the page's current
+  language. The panel reports AC or WA after ignoring end-of-line whitespace and
+  trailing blank lines, writes a compiler log into the output pane for a compile
+  error, and keeps runtime errors, time limits, truncated output, and transport
+  failures in a log strip that stays hidden while it is empty. A wrong answer
+  marks the disagreeing lines on both sides using a line-level diff, so one
+  inserted or missing line does not smear the rest of the file. The panel's
+  editors are plain text only: no language session is attached to them.
 - Hydro deployments are identified from `data-app="Hydro"`, not a fixed domain.
   The online IDE keeps its problem URL; detection also checks the
   `mode--scratchpad` body state. Its unnamed `<select class="select">` language

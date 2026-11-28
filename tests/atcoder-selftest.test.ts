@@ -142,10 +142,20 @@ describe("diffOutputLines", () => {
     });
   });
 
-  it("has nothing to compare when either side is empty", () => {
-    expect(diffOutputLines("", "1\n").expected).toEqual([]);
-    expect(diffOutputLines("1\n", "").expected).toEqual([]);
+  it("has nothing to compare for a run-only expectation", () => {
+    expect(diffOutputLines("", "1\n")).toEqual({ expected: [], actual: [] });
     expect(diffOutputLines("", "")).toEqual({ expected: [], actual: [] });
+  });
+
+  it("marks every expected line when the program printed nothing", () => {
+    expect(diffOutputLines("1\n2\n3\n", "")).toEqual({
+      expected: [1, 2, 3],
+      actual: []
+    });
+    expect(diffOutputLines("1\n2\n", "\n\n")).toEqual({
+      expected: [1, 2],
+      actual: []
+    });
   });
 
   it("skips highlighting for unreasonably large outputs", () => {
