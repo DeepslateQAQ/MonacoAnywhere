@@ -18,4 +18,9 @@ export interface Backend {
    * native toolchain files). The implementation enforces its own path policy.
    */
   readFile?(uri: string): Promise<string | null>;
+  /**
+   * Overwrite one file in the backend's workspace (for example the
+   * `.clang-format` that pins clangd's formatting indentation).
+   */
+  writeFile?(uri: string, text: string): Promise<boolean>;
 }

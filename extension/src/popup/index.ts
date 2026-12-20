@@ -83,9 +83,10 @@ function showError(
     | "popup.error.openOptions"
     | "popup.error.openFixture"
     | "popup.error.enableSite"
+    | "popup.error.permissionDenied"
     | "popup.error.save"
     | "popup.error.init",
-  error: unknown
+  error?: unknown
 ): void {
   const node = document.getElementById("ma-popup-error");
   if (!node) {
@@ -93,7 +94,7 @@ function showError(
   }
   setStatus(node, {
     kind: "error",
-    text: t(key, { error: String(error) })
+    text: key === "popup.error.permissionDenied" ? t(key) : t(key, { error: String(error) })
   });
   node.hidden = false;
 }
@@ -159,24 +160,18 @@ function siteHost(): string | null {
   return hostnameFromOrigin(siteSnapshot?.originKey ?? null);
 }
 
-function remoteLabel(remote: string | null): string {
+function remoteStatus(remote: string | null): { label: string; icon: string } {
   switch (remote) {
     case "active":
-      return t("popup.remote.active");
+      return { label: t("popup.remote.active"), icon: "active" };
     case "suspended":
-      return t("popup.remote.suspended");
+      return { label: t("popup.remote.suspended"), icon: "pause" };
     case "reload-required":
-      return t("popup.remote.reload");
-    case "unsupported":
-      return t("popup.remote.unsupported");
+      return { label: t("popup.remote.reload"), icon: "restart_alt" };
     case "none":
-      return t("popup.remote.none");
+      return { label: t("popup.remote.none"), icon: "info" };
     default:
-      return currentSettings?.backend
-        ? t("popup.services.local", {
-            backend: backendLabel(currentSettings.backend)
-          })
-        : t("popup.services.none");
+      return { label: t("popup.remote.unsupported"), icon: "error" };
   }
 }
 
@@ -207,7 +202,8 @@ function renderBackendSegments(settings: Settings): void {
     if (isSite) button.hidden = siteSnapshot?.site !== "hydro";
     const checked = button.dataset.backend === choice;
     if (checked) hasChecked = true;
-    button.disabled = saving;
+    // A disabled native button loses focus on every keyboard selection.
+    button.setAttribute("aria-disabled", String(saving));
     button.setAttribute("aria-checked", String(checked));
     button.tabIndex = checked ? 0 : -1;
   }
@@ -241,17 +237,14 @@ function renderThemeSelect(settings: Settings): void {
   select.disabled = saving;
 }
 
-function renderEnableSite(tab: chrome.tabs.Tab | null): void {
-  const button = requireElement<HTMLButtonElement>("ma-enable-site");
-  button.hidden = true;
-  button.disabled = false;
+function canEnableSite(tab: chrome.tabs.Tab | null): boolean {
   if (tab?.id === undefined || !tab.url || !/^https?:/u.test(tab.url)) {
-    return;
+    return false;
   }
   if (siteSnapshot !== null) {
     // If the content adapter answered, this origin is already covered even if
     // it is a private Hydro deployment that hostname heuristics cannot know.
-    return;
+    return false;
   }
   const url = new URL(tab.url);
   const dedicated =
@@ -260,9 +253,54 @@ function renderEnableSite(tab: chrome.tabs.Tab | null): void {
     url.hostname === "atcoder.jp" ||
     url.hostname === "codeforces.com" ||
     /(^|\.)hydro\.ac$/u.test(url.hostname);
-  if (dedicated) return;
-  button.hidden = false;
-  button.textContent = t("popup.enableSite", { host: url.hostname });
+  return !dedicated;
+}
+
+function renderStatus(settings: Settings): void {
+  const ready = settings.backend !== null && settings.onboardingComplete;
+  const canEnable = canEnableSite(activeTab);
+  const needsAction = !ready || canEnable;
+  const hydro = siteSnapshot?.site === "hydro";
+  const backend = siteChoice(settings) ?? settings.backend;
+  const remote = siteSnapshot?.remote ?? null;
+  // Regular adapters report "none" when they have no site-provided LSP.
+  const service =
+    backend === "site" || (remote !== null && (hydro || remote !== "none"))
+      ? remoteStatus(remote)
+      : null;
+
+  const status = requireElement("ma-popup-status");
+  status.dataset.state = !ready ? "setup" : canEnable ? "enable" : hydro ? "hydro" : "ready";
+  requireElement("ma-popup-state").textContent = ready
+    ? t("popup.state.ready")
+    : t("popup.state.setup");
+  const site = requireElement("ma-popup-site");
+  site.textContent = siteHost() ?? t("popup.site.none");
+  site.title = site.textContent;
+  const backendName = backendLabel(backend);
+  requireElement("ma-popup-backend").textContent = backendName;
+  const setup = requireElement("ma-popup-oobe");
+  setup.hidden = ready && (canEnable || service !== null);
+  setup.textContent = ready
+    ? t("popup.oobe.stored", { backend: backendName })
+    : t("popup.oobe.incomplete");
+  const services = requireElement("ma-popup-services");
+  services.textContent = service?.label ?? (ready && canEnable ? t("popup.site.disabled") : "");
+  services.hidden = services.textContent === "";
+
+  const badge = requireElement("ma-popup-badge");
+  badge.hidden = needsAction;
+  badge.dataset.icon = service?.icon ?? "verified";
+  requireElement("ma-popup-service-icon").textContent =
+    service && service.icon !== "active" ? service.icon : "";
+
+  requireElement("ma-site-actions").hidden = !needsAction;
+  requireElement("ma-open-setup").hidden = ready;
+  const enable = requireElement("ma-enable-site");
+  enable.hidden = !canEnable;
+  enable.classList.toggle("m3e-button--tonal", !ready);
+  requireElement("ma-open-fixture").classList.toggle("m3e-button--tonal", needsAction);
+  status.hidden = false;
 }
 
 async function render(): Promise<void> {
@@ -277,21 +315,11 @@ async function render(): Promise<void> {
   activeTab = tab ?? null;
   siteSnapshot = await querySite(activeTab);
 
-  const ready = settings.backend !== null && settings.onboardingComplete;
-  const state = requireElement("ma-popup-state");
-  state.textContent = ready ? t("popup.state.ready") : t("popup.state.setup");
+  renderStatus(settings);
+  renderBackendSegments(settings);
+  renderThemeSelect(settings);
+  requireElement("ma-popup-controls").hidden = false;
 
-  requireElement("ma-popup-site").textContent =
-    siteHost() ?? t("popup.site.none");
-  requireElement("ma-popup-services").textContent = remoteLabel(
-    siteSnapshot?.remote ?? null
-  );
-  requireElement("ma-popup-backend").textContent = backendLabel(
-    siteChoice(settings) ?? settings.backend
-  );
-  requireElement("ma-popup-oobe").textContent = settings.onboardingComplete
-    ? t("popup.oobe.stored")
-    : t("popup.oobe.incomplete");
   requireElement("ma-popup-build").textContent = t("popup.eyebrow", {
     mode: buildModeLabel(),
     version: __MA_BUILD_VERSION__
@@ -299,10 +327,6 @@ async function render(): Promise<void> {
   const idNode = requireElement("ma-popup-id");
   idNode.textContent = `${chrome.runtime.id.slice(0, 8)}…`;
   idNode.title = chrome.runtime.id;
-
-  const setupButton = requireElement<HTMLButtonElement>("ma-open-setup");
-  setupButton.hidden = ready;
-  setupButton.textContent = t("popup.continueSetup");
 
   try {
     const scripts = await chrome.scripting.getRegisteredContentScripts();
@@ -318,9 +342,7 @@ async function render(): Promise<void> {
       t("common.unavailable");
   }
 
-  renderBackendSegments(settings);
-  renderThemeSelect(settings);
-  renderEnableSite(activeTab);
+  requireElement("ma-popup-footer").hidden = false;
 }
 
 async function saveBackend(choice: SiteBackend): Promise<void> {
@@ -358,7 +380,9 @@ async function enableCurrentSite(): Promise<void> {
     const pattern = `${url.origin}/*`;
     const granted = await chrome.permissions.request({ origins: [pattern] });
     if (!granted) {
-      throw new Error("permission denied");
+      button.disabled = false;
+      showError("popup.error.permissionDenied");
+      return;
     }
     const stored = await chrome.storage.local.get("siteRegistrations:v1");
     const current: unknown = stored["siteRegistrations:v1"];
@@ -388,6 +412,7 @@ function wireControls(): void {
     }
   });
   backendGroup.addEventListener("keydown", (event) => {
+    if (saving) return;
     if (
       event.key !== "ArrowLeft" &&
       event.key !== "ArrowRight" &&
@@ -433,6 +458,7 @@ function wireControls(): void {
         })
         .catch((error: unknown) => {
           showError("popup.error.save", error);
+          if (currentSettings) renderThemeSelect(currentSettings);
         });
     }
   );
@@ -465,12 +491,9 @@ function wireControls(): void {
 
 const loadingSlot = document.getElementById("ma-popup-loading");
 if (loadingSlot) {
-  loadingSlot.append(
-    loadingIndicator({
-      label: t("popup.loading"),
-      contained: true
-    })
-  );
+  const loader = loadingIndicator({ label: t("popup.loading"), contained: true });
+  loader.dataset.i18nAriaLabel = "popup.loading";
+  loadingSlot.append(loader);
 }
 
 void (async () => {

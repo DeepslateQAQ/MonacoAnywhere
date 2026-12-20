@@ -27,6 +27,7 @@ import {
   type EditorSlotInfo,
   type SiteCommand,
   type SiteContext,
+  type SitePretestTarget,
   type SiteResultData,
   type SiteSelfTestFailure,
   type SiteSelfTestResult,
@@ -38,7 +39,14 @@ import {
   runAtCoderCustomTest,
   type CustomTestOptions
 } from "./atcoder-custom-test.js";
+import {
+  HydroPretestError,
+  runHydroPretest
+} from "./hydro-pretest.js";
 import { extractAtCoderSamples } from "../sites/atcoder-samples.js";
+import { extractHydroSamples } from "../sites/hydro-samples.js";
+import { hideHydroPretestPane } from "./hydro-pretest-pane.js";
+import { loadHydroProblemSamples } from "./hydro-problem-samples.js";
 import {
   LanguageSync,
   normalizeCurrentOptionId,
@@ -111,6 +119,14 @@ const COPY = {
   pageTitle: copy(
     "MonacoAnywhere editor",
     "MonacoAnywhere 编辑器"
+  ),
+  resizeEditor: copy(
+    "Resize editor height (drag or use the Up and Down arrow keys)",
+    "调整编辑器高度（拖动或使用上下方向键）"
+  ),
+  samplesFailed: copy(
+    "Couldn't load the problem samples. You can still enter self-test input manually.",
+    "未能读取题目样例，仍可手动输入数据进行自测。"
   ),
   setupIncomplete: copy(
     "Setup isn't complete yet. Editing and submitting still work; finish setup to enable C++ language services.",
@@ -695,6 +711,7 @@ class ContentController {
   private page: EditorPage | null = null;
   private mount: OverlayMount | null = null;
   private slot: EditorSlotInfo | null = null;
+  private growForSelfTest = false;
   private context: SiteContext | null = null;
   private language: LanguageSync | null = null;
   private editorReady = false;
@@ -732,6 +749,8 @@ class ContentController {
   private selfTestRunning = false;
   private selfTestAbort: AbortController | null = null;
   private selfTestToken = 0;
+  private hydroPaneHider: (() => void) | null = null;
+  private samplesAbort: AbortController | null = null;
 
   private readonly onRuntimeMessage = (
     message: unknown,
@@ -897,9 +916,10 @@ class ContentController {
     readonly input: string;
   }): Promise<void> {
     const requestId = message.requestId;
+    const site = this.page?.site;
     if (
       !this.mount ||
-      this.page?.site !== "atcoder" ||
+      (site !== "atcoder" && site !== "hydro") ||
       !this.context ||
       !this.editorReady
     ) {
@@ -936,33 +956,8 @@ class ContentController {
       });
     };
 
-    const contest = /^\/contests\/([^/]+)\//u.exec(location.pathname)?.[1] ?? "";
-    if (!CONTEST_ID.test(contest)) {
-      fail("no-contest");
-      return;
-    }
-
-    const selects = document.querySelectorAll<HTMLSelectElement>(
-      'select[name="data.LanguageId"]'
-    );
-    const languageId = selects.length === 1 ? (selects[0]?.value ?? "").trim() : "";
-    if (languageId.length === 0 || languageId.length > MAX_SELF_TEST_LANGUAGE_LENGTH) {
-      fail("no-language");
-      return;
-    }
-
-    let csrfToken = "";
-    for (const input of document.querySelectorAll<HTMLInputElement>(
-      'input[name="csrf_token"]'
-    )) {
-      const value = input.value.trim();
-      if (value.length > 0 && value.length <= MAX_SELF_TEST_CSRF_LENGTH) {
-        csrfToken = value;
-        break;
-      }
-    }
-    if (csrfToken.length === 0) {
-      fail("no-token");
+    if (message.source.trim().length === 0) {
+      fail("no-source");
       return;
     }
 
@@ -978,19 +973,13 @@ class ContentController {
     const abort = new AbortController();
     this.selfTestAbort = abort;
     const timer = window.setTimeout(() => abort.abort(), SELF_TEST_TIMEOUT_MS);
-    const options: CustomTestOptions = {
-      contest,
-      csrfToken,
-      languageId,
-      source: message.source,
-      input: message.input,
-      signal: abort.signal
-    };
 
     try {
-      const outcome = await this.withCustomTestLock(options);
-      if (outcome === "busy") {
-        fail("busy");
+      const outcome =
+        site === "hydro"
+          ? await this.runHydroAttempt(message, abort.signal, fail)
+          : await this.runAtCoderAttempt(message, abort.signal, fail);
+      if (!outcome) {
         return;
       }
       const result = clampSelfTestResult(outcome);
@@ -1003,7 +992,7 @@ class ContentController {
         result
       });
     } catch (error) {
-      if (error instanceof CustomTestError) {
+      if (error instanceof CustomTestError || error instanceof HydroPretestError) {
         fail(error.kind, error.detail);
       } else {
         fail("network", bridgeDetail(error));
@@ -1014,6 +1003,131 @@ class ContentController {
         this.selfTestRunning = false;
         this.selfTestAbort = null;
       }
+    }
+  }
+
+  /** AtCoder's own Custom Test service, with the signed-in page session. */
+  private async runAtCoderAttempt(
+    message: { readonly source: string; readonly input: string },
+    signal: AbortSignal,
+    fail: (failure: SiteSelfTestFailure, detail?: string) => void
+  ): Promise<SiteSelfTestResult | null> {
+    const contest = /^\/contests\/([^/]+)\//u.exec(location.pathname)?.[1] ?? "";
+    if (!CONTEST_ID.test(contest)) {
+      fail("no-contest");
+      return null;
+    }
+
+    const selects = document.querySelectorAll<HTMLSelectElement>(
+      'select[name="data.LanguageId"]'
+    );
+    const languageId =
+      selects.length === 1 ? (selects[0]?.value ?? "").trim() : "";
+    if (
+      languageId.length === 0 ||
+      languageId.length > MAX_SELF_TEST_LANGUAGE_LENGTH
+    ) {
+      fail("no-language");
+      return null;
+    }
+
+    let csrfToken = "";
+    for (const input of document.querySelectorAll<HTMLInputElement>(
+      'input[name="csrf_token"]'
+    )) {
+      const value = input.value.trim();
+      if (value.length > 0 && value.length <= MAX_SELF_TEST_CSRF_LENGTH) {
+        csrfToken = value;
+        break;
+      }
+    }
+    if (csrfToken.length === 0) {
+      fail("no-token");
+      return null;
+    }
+
+    const outcome = await this.withCustomTestLock({
+      contest,
+      csrfToken,
+      languageId,
+      source: message.source,
+      input: message.input,
+      signal
+    });
+    if (outcome === "busy") {
+      fail("busy");
+      return null;
+    }
+    return outcome;
+  }
+
+  /** Hydro's IDE pretest: the page's submit URL plus its record socket. */
+  private async runHydroAttempt(
+    message: { readonly source: string; readonly input: string },
+    signal: AbortSignal,
+    fail: (failure: SiteSelfTestFailure, detail?: string) => void
+  ): Promise<SiteSelfTestResult | null> {
+    const slot = this.slot;
+    if (!slot) {
+      fail("unsupported");
+      return null;
+    }
+    let target: SitePretestTarget | null = null;
+    try {
+      const data = await this.bridge.request(
+        { kind: "pretest-target" },
+        REQUEST_TIMEOUT_MS
+      );
+      const pretest = data.pretest;
+      if (
+        pretest &&
+        typeof pretest.submitUrl === "string" &&
+        typeof pretest.connUrl === "string"
+      ) {
+        target = { submitUrl: pretest.submitUrl, connUrl: pretest.connUrl };
+      }
+    } catch {
+      target = null;
+    }
+    if (!target) {
+      fail("unsupported");
+      return null;
+    }
+
+    let languageId = "";
+    try {
+      const language = await this.bridge.request(
+        { kind: "read-language", slotId: slot.slotId },
+        REQUEST_TIMEOUT_MS
+      );
+      languageId =
+        typeof language.optionId === "string" ? language.optionId.trim() : "";
+    } catch {
+      languageId = "";
+    }
+    if (
+      languageId.length === 0 ||
+      languageId.length > MAX_SELF_TEST_LANGUAGE_LENGTH
+    ) {
+      fail("no-language");
+      return null;
+    }
+
+    try {
+      return await runHydroPretest({
+        submitUrl: target.submitUrl,
+        connUrl: target.connUrl,
+        languageId,
+        source: message.source,
+        input: message.input,
+        signal
+      });
+    } catch (error) {
+      if (error instanceof HydroPretestError) {
+        fail(error.kind, error.detail);
+        return null;
+      }
+      throw error;
     }
   }
 
@@ -1133,7 +1247,9 @@ class ContentController {
         void this.runSelfTest(message);
         return;
       case "ma/selftest-resize":
-        this.mount?.setExtraHeight(message.height);
+        // Submit forms grow in document flow; only fixed IDE panes need to
+        // share their existing height with the self-test panel.
+        this.mount?.setExtraHeight(this.growForSelfTest ? message.height : 0);
         return;
     }
   };
@@ -1261,9 +1377,14 @@ class ContentController {
     this.selfTestAbort?.abort();
     this.selfTestAbort = null;
     this.selfTestRunning = false;
+    this.samplesAbort?.abort();
+    this.samplesAbort = null;
+    this.hydroPaneHider?.();
+    this.hydroPaneHider = null;
     this.mount?.destroy();
     this.mount = null;
     this.slot = null;
+    this.growForSelfTest = false;
     this.context = null;
     this.editorReady = false;
     this.lastReadyAt = 0;
@@ -1398,10 +1519,17 @@ class ContentController {
         this.scheduleLocateRetry(page, generation, COPY.selectorFailed);
         return;
       }
+      const hydroSubmit =
+        page.site === "hydro" &&
+        visible.kind === "textarea" &&
+        /^\/(?:d\/[^/]+\/)?p\/[^/]+\/submit\/?$/u.test(location.pathname) &&
+        !document.body.classList.contains("mode--scratchpad") &&
+        !document.querySelector(visible.selector)?.closest("#scratchpad");
       const overlay = mountOverlay({
         slot: visible,
         src: chrome.runtime.getURL("editor.html?site=1"),
-        title: COPY.pageTitle
+        title: COPY.pageTitle,
+        resizeLabel: hydroSubmit ? COPY.resizeEditor : undefined
       });      if (!overlay) {
         this.scheduleLocateRetry(page, generation, COPY.selectorFailed);
         return;
@@ -1409,6 +1537,12 @@ class ContentController {
       const slot = visible;
       this.mount = overlay;
       this.slot = slot;
+      this.growForSelfTest = page.site === "atcoder" || hydroSubmit;
+      // Hydro's IDE ships its own pretest pane; two of them side by side is
+      // noise, so the site's pane is hidden while this overlay is mounted.
+      if (page.site === "hydro") {
+        this.hydroPaneHider ??= hideHydroPretestPane(document);
+      }
       this.locateAttempts = 0;
       this.readyTimer = window.setTimeout(() => {
         if (!this.isCurrent(generation) || this.editorReady) return;
@@ -1575,14 +1709,23 @@ class ContentController {
 
     this.sendToEditor(contextMessage);
     let samples: SiteSelfTestSample[] = [];
-    if (page.site === "atcoder") {
-      try {
+    try {
+      if (page.site === "atcoder") {
         samples = extractAtCoderSamples(document);
-      } catch {
-        samples = [];
+      } else if (page.site === "hydro") {
+        samples = extractHydroSamples(document);
       }
+    } catch {
+      samples = [];
     }
     this.sendToEditor({ __ma: 1, type: "ma/selftest-samples", samples });
+    if (
+      page.site === "hydro" &&
+      samples.length === 0 &&
+      /^\/(?:d\/[^/]+\/)?p\/[^/]+(?:\/(?:submit|ide))?\/?$/u.test(location.pathname)
+    ) {
+      void this.loadProblemSamples(new URL(location.href), slot, generation);
+    }
     if (context.siteRemote !== "none") {
       this.sendToEditor({
         __ma: 1,
@@ -1602,6 +1745,36 @@ class ContentController {
     }
     if (this.isCurrent(generation)) {
       this.updateBanner();
+    }
+  }
+
+  private async loadProblemSamples(
+    url: URL,
+    slot: EditorSlotInfo,
+    generation: number
+  ): Promise<void> {
+    this.samplesAbort?.abort();
+    const abort = new AbortController();
+    this.samplesAbort = abort;
+    const timer = window.setTimeout(() => abort.abort(), 15_000);
+    try {
+      const samples = await loadHydroProblemSamples({ url, signal: abort.signal });
+      if (
+        this.isCurrent(generation) && this.mount && this.slot === slot &&
+        this.samplesAbort === abort && !abort.signal.aborted
+      ) {
+        this.sendToEditor({ __ma: 1, type: "ma/selftest-samples", samples });
+      }
+    } catch {
+      if (
+        this.isCurrent(generation) && this.mount && this.slot === slot &&
+        this.samplesAbort === abort
+      ) {
+        this.showNotice(COPY.samplesFailed);
+      }
+    } finally {
+      window.clearTimeout(timer);
+      if (this.samplesAbort === abort) this.samplesAbort = null;
     }
   }
 

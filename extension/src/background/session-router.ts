@@ -102,6 +102,23 @@ export function installSessionRouter(): void {
         });
         return;
       }
+      if (record.type === "ma/session-write-file") {
+        if (
+          typeof record.id !== "number" ||
+          typeof record.uri !== "string" ||
+          typeof record.text !== "string"
+        ) {
+          return;
+        }
+        void sendOffscreen({
+          type: "ma/backend-write-file",
+          sessionId,
+          id: record.id,
+          uri: record.uri,
+          text: record.text
+        });
+        return;
+      }
       if (record.type === "ma/session-read-file") {
         if (typeof record.id !== "number" || typeof record.uri !== "string") return;
         void sendOffscreen({

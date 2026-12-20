@@ -23,6 +23,8 @@ export interface ClangdWasmSession {
   onMessage(callback: (message: unknown) => void): () => void;
   onClose(callback: (reason: string) => void): () => void;
   readFile(path: string): Promise<Uint8Array | null>;
+  /** Overwrite a file under /workspace (used for the format style file). */
+  writeFile(path: string, bytes: Uint8Array): Promise<boolean>;
   dispose(): Promise<void>;
 }
 
@@ -46,6 +48,10 @@ export async function openSession(
     number,
     { resolve: (bytes: Uint8Array | null) => void; reject: (error: Error) => void }
   >();
+  const pendingWrites = new Map<
+    number,
+    { resolve: (ok: boolean) => void; reject: (error: Error) => void }
+  >();
   let nextReadId = 1;
   let closed = false;
   const ready = Promise.withResolvers<void>();
@@ -62,6 +68,10 @@ export async function openSession(
     terminated.resolve();
     for (const entry of pendingReads.values()) entry.resolve(null);
     pendingReads.clear();
+    for (const entry of pendingWrites.values()) {
+      entry.reject(new Error(reason));
+    }
+    pendingWrites.clear();
     for (const listener of closeListeners) listener(reason);
     worker.terminate();
     channel.port1.close();
@@ -81,7 +91,8 @@ export async function openSession(
       | { type: "message"; json: string }
       | { type: "error"; message: string }
       | { type: "exit"; code: number }
-      | { type: "readFileResult"; id: number; bytes?: Uint8Array; error?: string };
+      | { type: "readFileResult"; id: number; bytes?: Uint8Array; error?: string }
+      | { type: "writeFileResult"; id: number; ok?: boolean; error?: string };
     switch (data.type) {
       case "ready":
         clearTimeout(openTimer);
@@ -101,6 +112,13 @@ export async function openSession(
       case "exit":
         settleClose(`clangd stopped (exit code ${data.code})`);
         break;
+      case "writeFileResult": {
+        const entry = pendingWrites.get(data.id);
+        if (!entry) break;
+        pendingWrites.delete(data.id);
+        entry.resolve(data.ok === true && !data.error);
+        break;
+      }
       case "readFileResult": {
         const entry = pendingReads.get(data.id);
         if (!entry) break;
@@ -164,6 +182,22 @@ export async function openSession(
       const result = Promise.withResolvers<Uint8Array | null>();
       pendingReads.set(id, result);
       worker.postMessage({ type: "readFile", id, path });
+      return result.promise;
+    },
+    writeFile(path: string, bytes: Uint8Array) {
+      if (closed) return Promise.resolve(false);
+      const id = nextReadId++;
+      const result = Promise.withResolvers<boolean>();
+      pendingWrites.set(id, result);
+      worker.postMessage({
+        type: "writeFile",
+        id,
+        path,
+        bytes: bytes.buffer.slice(
+          bytes.byteOffset,
+          bytes.byteOffset + bytes.byteLength
+        )
+      });
       return result.promise;
     },
     dispose,

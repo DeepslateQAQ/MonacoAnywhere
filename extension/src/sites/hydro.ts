@@ -47,6 +47,7 @@ import {
   type SiteAdapter,
   type SiteContextInfo,
   type SiteEnvironment,
+  type SitePretestTarget,
   type SiteRemoteStatus,
   type WriteOrigin
 } from "./types.js";
@@ -114,6 +115,98 @@ export function hydroPostSubmitUrl(
   const context = readHydroUiContext(win);
   const url = context?.postSubmitUrl;
   return typeof url === "string" && url.trim() ? url.trim() : null;
+}
+
+/**
+ * Hydro's own pretest entry, read exactly where the IDE reads it:
+ *   POST  UiContext.postSubmitUrl   { lang, code, input: [..], pretest: true }
+ *         -> { rid }
+ *   WS    UiContext.ws_prefix + UiContext.pretestConnUrl
+ *         -> { rdoc } snapshots; the judged one carries status/time/memory,
+ *            compilerTexts and testCases[0].message ("ExitCode: N" + output).
+ * Both parts are page-supplied. Submit pages carry neither key (their template
+ * only sets `pdoc`), so the same channel is rebuilt there from facts the page
+ * does expose: the route it is already on, the domain prefix, the homework id,
+ * and `UserContext`; Hydro registers that socket at /record-conn for the site.
+ */
+export function hydroPretestTarget(
+  win: Window | null | undefined
+): SitePretestTarget | null {
+  const context = readHydroUiContext(win);
+  if (!context) return null;
+  const submitUrl = hydroPostSubmitUrl(win);
+  const connPath =
+    typeof context.pretestConnUrl === "string"
+      ? context.pretestConnUrl.trim()
+      : "";
+  if (submitUrl && connPath) {
+    return { submitUrl, connUrl: pretestConnUrl(context.ws_prefix, connPath) };
+  }
+  return deriveSubmitPretest(win, context);
+}
+
+/** Join Hydro's WebSocket prefix with its connection path. */
+function pretestConnUrl(prefix: unknown, path: string): string {
+  const rawPrefix = typeof prefix === "string" ? prefix.trim() : "";
+  const joined = `${rawPrefix.length > 0 ? rawPrefix : "/"}${path}`;
+  if (/^(?:wss?|https?):\/\//iu.test(joined) || joined.startsWith("/")) {
+    return joined;
+  }
+  return `/${joined}`;
+}
+
+interface SubmitLocation {
+  readonly pathname: string;
+  readonly search: string;
+}
+
+function submitLocation(win: Window | null | undefined): SubmitLocation | null {
+  const location = win?.location as LocationLike | undefined;
+  const pathname = pathnameFromLocation(location);
+  if (!pathname) return null;
+  const search =
+    typeof location?.search === "string" ? location.search : "";
+  return { pathname, search };
+}
+
+/**
+ * The submit page's own route is the pretest entry, and /record-conn takes the
+ * same filters the problem page would have baked into pretestConnUrl.
+ */
+function deriveSubmitPretest(
+  win: Window | null | undefined,
+  context: Record<string, unknown>
+): SitePretestTarget | null {
+  const location = submitLocation(win);
+  if (!location) return null;
+  const match = /^\/d\/([^/]+)\/p\/([^/]+)\/(?:submit|ide)\/?$/u.exec(
+    location.pathname
+  );
+  if (!match) return null;
+  const rawUser = readPageGlobal(win, "UserContext");
+  const uidOrName = isRecordValue(rawUser)
+    ? typeof rawUser.uname === "string" && rawUser.uname.trim()
+      ? rawUser.uname.trim()
+      : rawUser._id
+    : null;
+  if (typeof uidOrName !== "string" && typeof uidOrName !== "number") {
+    return null;
+  }
+  const query = new URLSearchParams({
+    pretest: "1",
+    uidOrName: String(uidOrName),
+    pid: decodeURIComponent(match[2] ?? ""),
+    domainId: decodeURIComponent(match[1] ?? "")
+  });
+  const tid = new URLSearchParams(location.search).get("tid");
+  if (tid) query.set("tid", tid);
+  return {
+    submitUrl: `${location.pathname}${location.search}`,
+    connUrl: pretestConnUrl(
+      context.ws_prefix,
+      `record-conn?${query.toString()}`
+    )
+  };
 }
 
 export function readHydroLanguages(
@@ -356,6 +449,16 @@ function findLanguageSelect(doc: Document | null): LanguageSelectLookup {
     isElementVisible(element)
   );
   let selects = named;
+  if (selects.length === 0) {
+    // Submit pages keep the form's own select behind `hasjs--hide`, but its
+    // value is exactly what a submission would send, so it is the language.
+    const hiddenForm = queryElements(doc, LANGUAGE_SELECT).filter(
+      (element) =>
+        "options" in element &&
+        (element as HTMLSelectElement).options.length > 0
+    );
+    if (hiddenForm.length > 0) selects = hiddenForm;
+  }
   if (selects.length === 0) {
     // The online IDE uses a generic `<select class="select">` in its toolbar.
     // Accept one only when it visibly carries C++ options.
@@ -985,6 +1088,9 @@ export function createHydroBridge(
         accountScope: hydroAccountScope(pageWindow()),
         ...(submitUrl ? { submitUrl } : {})
       };
+    },
+    pretestTarget(): SitePretestTarget | null {
+      return hydroPretestTarget(pageWindow());
     },
     originKey(): string {
       return hydroOriginKey(pageLocation());

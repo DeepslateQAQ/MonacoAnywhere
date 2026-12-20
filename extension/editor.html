@@ -48,6 +48,39 @@
         font-size: 11px;
         font-weight: 400;
       }
+      .ma-editor-page .ma-draft-state {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        inline-size: 16px;
+        block-size: 16px;
+        color: var(--m3e-sys-color-on-surface-variant);
+        font-size: 12px;
+        line-height: 16px;
+      }
+      .ma-draft-state[hidden] {
+        display: none;
+      }
+      .ma-draft-state[data-state="saved"] {
+        color: var(--m3e-sys-color-primary);
+      }
+      .ma-draft-state[data-state="error"] {
+        color: var(--m3e-sys-color-error);
+      }
+      .ma-draft-state[data-state="saving"] {
+        animation: ma-draft-spin 900ms linear infinite;
+      }
+      @keyframes ma-draft-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ma-draft-state[data-state="saving"] {
+          animation: none;
+        }
+      }
       .ma-editor-page > .ma-editor-header #ma-editor-status {
         min-inline-size: 0;
         max-inline-size: 62%;
@@ -274,6 +307,35 @@
       .ma-selftest-samples-edge .m3e-icon {
         font-size: 18px;
       }
+      /* A batch run paints each chip with the verdict it earned. */
+      .ma-selftest-samples-track [data-sample-index][data-verdict="accepted"] {
+        color: #52c41a;
+      }
+      .ma-selftest-samples-track [data-sample-index][data-verdict="wrong-answer"] {
+        color: #e74c3c;
+      }
+      .ma-selftest-samples-track [data-sample-index][data-verdict="compile-error"] {
+        color: #fadb14;
+      }
+      .ma-selftest-samples-track [data-sample-index][data-verdict="runtime-error"] {
+        color: #9d3dcf;
+      }
+      .ma-selftest-samples-track [data-sample-index][data-verdict="time-limit-exceeded"] {
+        color: color-mix(in srgb, #052242 55%, var(--m3e-sys-color-on-surface));
+      }
+      .ma-selftest-samples-track [data-sample-index][data-verdict="finished"] {
+        color: #bfbfbf;
+      }
+      .ma-selftest-samples-track [data-sample-index][data-verdict="truncated"] {
+        color: var(--m3e-sys-color-error);
+      }
+      .ma-selftest-samples-track [data-sample-index][data-active="true"] {
+        background: color-mix(
+          in srgb,
+          var(--m3e-sys-color-primary) 16%,
+          transparent
+        );
+      }
       .ma-selftest-samples-edge[data-side="start"] .m3e-icon {
         rotate: 90deg;
       }
@@ -347,23 +409,6 @@
       .ma-selftest-status[data-verdict="failed"] {
         color: var(--m3e-sys-color-error);
       }
-      .ma-selftest-error {
-        flex: 0 0 32px;
-        margin: 0;
-        padding: 2px 4px;
-        overflow: auto;
-        background: var(--m3e-sys-color-surface-container-lowest);
-        color: var(--m3e-sys-color-error);
-        font-family: monospace;
-        font-size: 10.5px;
-        line-height: 14px;
-        overflow-wrap: anywhere;
-        white-space: pre-wrap;
-      }
-      /* An empty log must not reserve a dark 32 px band under the editors. */
-      .ma-selftest-error:empty {
-        display: none;
-      }
       /* Whole-line tint for a line that has no counterpart on the other side. */
       .ma-selftest-line-mismatch {
         background: color-mix(
@@ -371,6 +416,63 @@
           var(--m3e-sys-color-error) 22%,
           transparent
         );
+      }
+      /* Full-bleed draft conflict: controls left, diff right, sized to the
+         editor viewport. The diff switches between two columns and inline
+         based on its own width (see mountConflictDiff). */
+      dialog.ma-dialog--conflict {
+        padding: var(--m3e-comp-dialog-window-margin);
+      }
+      dialog.ma-dialog--conflict .m3e-dialog__container {
+        inline-size: min(1400px, 100%);
+        max-inline-size: 100%;
+        block-size: min(1050px, 100%);
+        max-block-size: 100%;
+      }
+      dialog.ma-dialog--conflict .m3e-dialog__content {
+        flex: 1 1 auto;
+        min-block-size: 0;
+        overflow: hidden;
+      }
+      .ma-conflict-body {
+        display: grid;
+        grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+        gap: 20px;
+        block-size: 100%;
+        min-block-size: 0;
+      }
+      .ma-conflict-controls {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-block-size: 0;
+        overflow-y: auto;
+      }
+      .ma-conflict-diff {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-block-size: 0;
+      }
+      .ma-conflict-diff .ma-draft-diff {
+        flex: 1 1 auto;
+        min-block-size: 220px;
+        overflow: hidden;
+        border: 1px solid var(--m3e-sys-color-outline-variant);
+        border-radius: 8px;
+      }
+      @media (max-width: 720px) {
+        .ma-conflict-body {
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: auto minmax(0, 1fr);
+        }
+        .ma-conflict-controls {
+          overflow: visible;
+        }
+        .ma-conflict-diff .ma-draft-diff {
+          block-size: min(45vh, 340px);
+          flex: 0 0 auto;
+        }
       }
     </style>
   </head>
@@ -380,6 +482,7 @@
         <h1 id="ma-editor-title">MonacoAnywhere<span id="ma-editor-version" class="ma-version"></span></h1>
         <span class="ma-toolbar__spacer" aria-hidden="true"></span>
         <p id="ma-editor-status" class="ma-status" role="status"></p>
+        <span class="ma-draft-state" role="status" aria-live="polite" hidden></span>
       </header>
       <div id="ma-editor-site-toolbar" class="ma-editor-site-toolbar" hidden>
         <label
@@ -396,6 +499,7 @@
           class="ma-status ma-editor-site-status"
           role="status"
         ></p>
+        <span class="ma-draft-state" role="status" aria-live="polite" hidden></span>
       </div>
     </div>
     <div id="ma-editor" class="ma-editor-host" data-monaco-anywhere-editor></div>

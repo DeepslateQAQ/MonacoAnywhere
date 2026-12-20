@@ -5,7 +5,7 @@
  * deterministic SHA-256 of originKey|accountScope|problemKey|editorSlot.
  *
  * There is no network use and no site upload. Content writes are debounced
- * (500 ms by default), serialized per record, and guarded by a short heartbeat
+ * (configurable; 500 ms unless the caller asks for another delay), serialized per record, and guarded by a short heartbeat
  * lease. Two tabs editing the same key get an explicit conflict carrying both
  * read-only previews; resolving it requires a deliberate choice. A crashed or
  * reloaded tab leaves a lease that becomes stale after leaseTtlMs (20 s), so a
@@ -102,6 +102,7 @@ export type DraftSaveResult =
   | { status: "conflict"; conflict: DraftConflict };
 
 export type DraftSessionEvent =
+  | { type: "saving" }
   | { type: "saved"; record: DraftRecord; wrote: boolean }
   | { type: "conflict"; conflict: DraftConflict }
   | {
@@ -130,6 +131,8 @@ export interface DraftSession {
   load(): Promise<DraftRecord | null>;
   adopt(record: DraftRecord | null): void;
   scheduleSave(input: DraftSaveInput): void;
+  /** Change the idle delay for later saves (already scheduled work keeps its timer). */
+  setDebounceMs(ms: number): void;
   hasPending(): boolean;
   flush(): Promise<DraftSaveResult | null>;
   cancel(): void;
@@ -721,7 +724,7 @@ export async function openDraftSession(
   const key = await draftKey(parts);
   const store = options.store ?? createIndexedDbDraftStore();
   const now = options.now ?? (() => Date.now());
-  const debounceMs = options.debounceMs ?? DRAFT_DEBOUNCE_MS;
+  let debounceMs = options.debounceMs ?? DRAFT_DEBOUNCE_MS;
   const leaseTtlMs = options.leaseTtlMs ?? DRAFT_LEASE_TTL_MS;
   const heartbeatMs = options.heartbeatMs ?? DRAFT_HEARTBEAT_MS;
   if (!Number.isInteger(debounceMs) || debounceMs < 0) {
@@ -1013,6 +1016,7 @@ export async function openDraftSession(
     }
     const next = pending;
     pending = null;
+    emit({ type: "saving" });
     const result = queueSave(next.input, next.changedAt).catch(
       (error: unknown) => {
         // Keep the unsaved text in memory so an explicit flush or the next
@@ -1210,6 +1214,23 @@ export async function openDraftSession(
         });
       }, debounceMs);
     },
+    setDebounceMs(ms) {
+      if (!Number.isInteger(ms) || ms < 0) {
+        throw new RangeError("debounceMs must be a non-negative integer.");
+      }
+      debounceMs = ms;
+      if (pending && debounceTimer !== null) {
+        // Re-arm the idle timer against the original edit time.
+        clearDebounce();
+        const remaining = Math.max(0, debounceMs - (now() - pending.changedAt));
+        debounceTimer = setTimeout(() => {
+          debounceTimer = null;
+          void flush().catch((error: unknown) => {
+            reportError(error);
+          });
+        }, remaining);
+      }
+    },
     hasPending: () => pending !== null,
     flush,
     cancel,
@@ -1224,6 +1245,7 @@ export async function openDraftSession(
         return Promise.reject(error);
       }
       cancel();
+      emit({ type: "saving" });
       return queueSave(normalized, now());
     },
     resolve(conflict, choice) {

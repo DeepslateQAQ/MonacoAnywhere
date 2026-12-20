@@ -12,6 +12,7 @@ export interface ActiveBackend {
   onMessage(callback: (message: object) => void): () => void;
   onClose(callback: (reason: string) => void): () => void;
   readFile(uri: string): Promise<string | null>;
+  writeFile(uri: string, text: string): Promise<boolean>;
   dispose(): Promise<void>;
 }
 
@@ -93,6 +94,11 @@ export async function createWasmBackend(packId: string): Promise<ActiveBackend> 
       const bytes = await session.readFile(path);
       return bytes ? new TextDecoder().decode(bytes) : null;
     },
+    async writeFile(uri, text) {
+      const path = pathFromUri(uri);
+      if (!path) return false;
+      return session.writeFile(path, new TextEncoder().encode(text));
+    },
     dispose: () => session.dispose()
   };
 }
@@ -160,6 +166,21 @@ export async function createNativeBackend(
     onClose(callback) {
       closeListeners.add(callback);
       return () => closeListeners.delete(callback);
+    },
+    async writeFile(uri, text) {
+      try {
+        const response = await fetch(`${base}/ma/writeFile`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${credentials.token}`,
+            "content-type": "application/json"
+          },
+          body: JSON.stringify({ path: uri, text })
+        });
+        return response.ok;
+      } catch {
+        return false;
+      }
     },
     async readFile(uri) {
       let offset = 0;

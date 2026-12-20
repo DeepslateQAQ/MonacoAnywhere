@@ -20,6 +20,9 @@ import { SITE_MESSAGE_LIMIT } from "../shared/site-protocol.js";
 const OVERLAY_ATTRIBUTE = "data-monaco-anywhere-overlay";
 const OVERLAY_ID = "monacoanywhere-editor-overlay";
 const SPACER_ATTRIBUTE = "data-monaco-anywhere-selftest-spacer";
+const RESIZE_ATTRIBUTE = "data-monaco-anywhere-resize";
+const INITIAL_RESIZE_HEIGHT = 425;
+const MIN_RESIZE_HEIGHT = 240;
 const MAX_EXTRA_HEIGHT = 1_024;
 const MAX_SELECTOR_LENGTH = 1024;
 
@@ -125,15 +128,40 @@ class ConnectedOverlay implements OverlayMount {
   private frameRequest = 0;
   private destroyed = false;
   private modal = false;
+  /* Fixed/sticky site chrome hidden while a dialog owns the viewport. */
+  private modalHiddenChrome: Array<{
+    readonly element: HTMLElement;
+    readonly visibility: SavedStyle;
+  }> = [];
+  /* Ancestors whose clipping would cut the viewport-sized overlay. */
+  private modalUnclipped: Array<{
+    readonly element: HTMLElement;
+    readonly overflowX: SavedStyle;
+    readonly overflowY: SavedStyle;
+    readonly contain: SavedStyle;
+    readonly clipPath: SavedStyle;
+  }> = [];
   private extraHeight = 0;
   private spacer: HTMLDivElement | null = null;
+  private readonly savedTargetSizing: Array<{
+    readonly property: string;
+    readonly style: SavedStyle;
+  }> = [];
+  private resizeGrip: HTMLDivElement | null = null;
+  private resizeHeight = 0;
+  private resizeDrag: {
+    readonly pointerId: number;
+    readonly startY: number;
+    readonly startHeight: number;
+  } | null = null;
 
   constructor(
     slot: EditorSlotInfo,
     target: HTMLElement,
     parent: HTMLElement,
     src: string,
-    title: string
+    title: string,
+    resizeLabel?: string
   ) {
     this.slot = slot;
     this.target = target;
@@ -189,6 +217,9 @@ class ConnectedOverlay implements OverlayMount {
       capture: true,
       passive: true
     });
+    if (resizeLabel !== undefined) {
+      this.enableResize(resizeLabel);
+    }
     this.schedule();
   }
 
@@ -199,6 +230,256 @@ class ConnectedOverlay implements OverlayMount {
       this.updateGeometry();
     });
   };
+  /**
+   * The hidden native editor remains the page's height owner. Only its base
+   * height changes; the self-test spacer and the grip stay separate siblings.
+   */
+  private enableResize(label: string): void {
+    const initialHeight = Math.max(
+      INITIAL_RESIZE_HEIGHT,
+      Math.ceil(this.target.getBoundingClientRect().height)
+    );
+    for (const property of ["height", "min-height", "max-height", "resize"]) {
+      this.savedTargetSizing.push({
+        property,
+        style: saveStyle(this.target, property)
+      });
+    }
+    this.target.style.setProperty("min-height", "0", "important");
+    this.target.style.setProperty("max-height", "none", "important");
+    this.target.style.setProperty("resize", "none", "important");
+
+    const grip = document.createElement("div");
+    grip.setAttribute(RESIZE_ATTRIBUTE, "");
+    grip.setAttribute("role", "separator");
+    grip.setAttribute("aria-orientation", "horizontal");
+    grip.setAttribute("aria-label", label);
+    grip.setAttribute("aria-valuemin", `${MIN_RESIZE_HEIGHT}`);
+    grip.title = label;
+    grip.tabIndex = 0;
+    const styles: Record<string, string> = {
+      display: "flex",
+      position: "relative",
+      "box-sizing": "border-box",
+      width: "100%",
+      height: "16px",
+      "min-height": "16px",
+      "max-height": "16px",
+      margin: "0",
+      padding: "0",
+      border: "0",
+      "align-items": "center",
+      "justify-content": "center",
+      background: "rgba(127, 127, 127, 0.12)",
+      color: "inherit",
+      cursor: "ns-resize",
+      "touch-action": "none",
+      "user-select": "none",
+      "outline-offset": "-2px"
+    };
+    for (const [property, value] of Object.entries(styles)) {
+      grip.style.setProperty(property, value, "important");
+    }
+    const mark = document.createElement("span");
+    mark.setAttribute("aria-hidden", "true");
+    mark.style.setProperty("display", "block", "important");
+    mark.style.setProperty("width", "36px", "important");
+    mark.style.setProperty("height", "3px", "important");
+    mark.style.setProperty("border-radius", "2px", "important");
+    mark.style.setProperty("background", "currentColor", "important");
+    mark.style.setProperty("pointer-events", "none", "important");
+    grip.append(mark);
+    this.resizeGrip = grip;
+    grip.addEventListener("pointerdown", this.startResize);
+    grip.addEventListener("pointermove", this.moveResize);
+    grip.addEventListener("pointerup", this.finishResize);
+    grip.addEventListener("pointercancel", this.finishResize);
+    grip.addEventListener("lostpointercapture", this.finishResize);
+    grip.addEventListener("keydown", this.keyResize);
+    this.placeResizeGrip();
+    this.setBaseHeight(initialHeight);
+  }
+
+  private placeResizeGrip(): void {
+    const grip = this.resizeGrip;
+    if (!grip || !this.target.isConnected) return;
+    const anchor =
+      this.extraHeight > 0 && this.spacer?.isConnected
+        ? this.spacer
+        : this.target;
+    if (anchor.nextElementSibling !== grip) {
+      anchor.insertAdjacentElement("afterend", grip);
+    }
+  }
+
+  private setBaseHeight(height: number): void {
+    if (!this.resizeGrip || this.destroyed || this.modal) return;
+    const next = Math.max(MIN_RESIZE_HEIGHT, Math.round(height));
+    const style = getComputedStyle(this.target);
+    // Preserve native box sizing (and thus width) while requesting a border box.
+    const inset =
+      style.boxSizing === "border-box"
+        ? 0
+        : (parseFloat(style.paddingTop) || 0) +
+          (parseFloat(style.paddingBottom) || 0) +
+          (parseFloat(style.borderTopWidth) || 0) +
+          (parseFloat(style.borderBottomWidth) || 0);
+    this.target.style.setProperty(
+      "height",
+      `${Math.max(0, next - inset)}px`,
+      "important"
+    );
+    this.resizeHeight = next;
+    this.resizeGrip.setAttribute("aria-valuenow", `${next}`);
+    this.schedule();
+  }
+
+  private readonly startResize = (event: PointerEvent): void => {
+    const grip = this.resizeGrip;
+    if (
+      !grip ||
+      this.destroyed ||
+      this.modal ||
+      this.resizeDrag ||
+      !event.isPrimary ||
+      event.button !== 0
+    ) {
+      return;
+    }
+    try {
+      grip.setPointerCapture(event.pointerId);
+    } catch {
+      return;
+    }
+    event.preventDefault();
+    grip.focus({ preventScroll: true });
+    this.resizeDrag = {
+      pointerId: event.pointerId,
+      startY: event.clientY + window.scrollY,
+      startHeight: this.target.getBoundingClientRect().height
+    };
+  };
+
+  private readonly moveResize = (event: PointerEvent): void => {
+    const drag = this.resizeDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    this.setBaseHeight(
+      drag.startHeight + event.clientY + window.scrollY - drag.startY
+    );
+  };
+
+  private readonly finishResize = (event: PointerEvent): void => {
+    if (this.resizeDrag?.pointerId === event.pointerId) {
+      this.stopResize();
+    }
+  };
+
+  private stopResize(): void {
+    const drag = this.resizeDrag;
+    this.resizeDrag = null;
+    if (drag && this.resizeGrip?.hasPointerCapture(drag.pointerId)) {
+      this.resizeGrip.releasePointerCapture(drag.pointerId);
+    }
+  }
+
+  private readonly keyResize = (event: KeyboardEvent): void => {
+    if (this.destroyed || this.modal) return;
+    if (event.key === "Escape") {
+      this.stopResize();
+      return;
+    }
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    this.stopResize();
+    const step = event.shiftKey ? 50 : 20;
+    this.setBaseHeight(
+      this.resizeHeight + (event.key === "ArrowUp" ? -step : step)
+    );
+  };
+
+  /**
+   * Hide the site's fixed/sticky elements that intersect the viewport while a
+   * dialog is open. visibility keeps their layout, so nothing reflows.
+   */
+  private hideChromeAboveModal(): void {
+    try {
+      for (const element of document.body.querySelectorAll<HTMLElement>("*")) {
+        if (this.wrapper.contains(element) || element.contains(this.wrapper)) {
+          continue;
+        }
+        const style = getComputedStyle(element);
+        if (style.position !== "fixed" && style.position !== "sticky") continue;
+        if (style.visibility === "hidden") continue;
+        const rect = element.getBoundingClientRect();
+        if (
+          rect.width < 1 ||
+          rect.height < 1 ||
+          rect.bottom <= 0 ||
+          rect.top >= window.innerHeight ||
+          rect.right <= 0 ||
+          rect.left >= window.innerWidth
+        ) {
+          continue;
+        }
+        this.modalHiddenChrome.push({
+          element,
+          visibility: saveStyle(element, "visibility")
+        });
+        element.style.setProperty("visibility", "hidden", "important");
+      }
+    } catch {
+      // A hostile DOM shape must not prevent the dialog from opening.
+    }
+  }
+
+  /**
+   * A transformed/contained ancestor clips a fixed overlay even when the
+   * overlay itself is viewport-sized; unclip the chain for the modal's life.
+   */
+  private unclipModalAncestors(): void {
+    let node = this.wrapper.parentElement;
+    while (node && node !== document.body) {
+      const style = getComputedStyle(node);
+      if (
+        style.overflow !== "visible" ||
+        style.contain !== "none" ||
+        style.clipPath !== "none"
+      ) {
+        this.modalUnclipped.push({
+          element: node,
+          overflowX: saveStyle(node, "overflow-x"),
+          overflowY: saveStyle(node, "overflow-y"),
+          contain: saveStyle(node, "contain"),
+          clipPath: saveStyle(node, "clip-path")
+        });
+        node.style.setProperty("overflow", "visible", "important");
+        node.style.setProperty("contain", "none", "important");
+        node.style.setProperty("clip-path", "none", "important");
+      }
+      node = node.parentElement;
+    }
+  }
+
+  private restoreModalAncestors(): void {
+    for (const entry of this.modalUnclipped) {
+      if (!entry.element.isConnected) continue;
+      restoreStyle(entry.element, "overflow-x", entry.overflowX);
+      restoreStyle(entry.element, "overflow-y", entry.overflowY);
+      restoreStyle(entry.element, "contain", entry.contain);
+      restoreStyle(entry.element, "clip-path", entry.clipPath);
+    }
+    this.modalUnclipped = [];
+  }
+
+  private restoreModalChrome(): void {
+    for (const entry of this.modalHiddenChrome) {
+      if (entry.element.isConnected) {
+        restoreStyle(entry.element, "visibility", entry.visibility);
+      }
+    }
+    this.modalHiddenChrome = [];
+  }
 
   private updateGeometry(): void {
     if (this.modal) return;
@@ -254,6 +535,7 @@ class ConnectedOverlay implements OverlayMount {
         this.target.insertAdjacentElement("afterend", spacer);
       }
     }
+    this.placeResizeGrip();
     this.schedule();
   }
 
@@ -294,6 +576,16 @@ class ConnectedOverlay implements OverlayMount {
   setModal(active: boolean): void {
     if (this.destroyed || this.modal === active) return;
     this.modal = active;
+    if (this.resizeGrip) {
+      this.stopResize();
+      this.resizeGrip.style.setProperty(
+        "visibility",
+        active ? "hidden" : "visible",
+        "important"
+      );
+      this.resizeGrip.tabIndex = active ? -1 : 0;
+      this.resizeGrip.setAttribute("aria-disabled", `${active}`);
+    }
     if (active) {
       this.wrapper.setAttribute("data-modal", "");
       this.wrapper.style.setProperty("position", "fixed", "important");
@@ -306,9 +598,30 @@ class ConnectedOverlay implements OverlayMount {
       this.wrapper.style.setProperty("background", "transparent", "important");
       this.wrapper.style.setProperty("visibility", "visible", "important");
       this.iframe.style.setProperty("background", "transparent", "important");
+      this.unclipModalAncestors();
+      // A transformed ancestor makes "fixed" relative to its containing block,
+      // so shift the overlay back onto the viewport in those coordinates.
+      const rect = this.wrapper.getBoundingClientRect();
+      this.wrapper.style.setProperty("left", `${-rect.left}px`, "important");
+      this.wrapper.style.setProperty("top", `${-rect.top}px`, "important");
+      this.wrapper.style.setProperty(
+        "width",
+        `${window.innerWidth}px`,
+        "important"
+      );
+      this.wrapper.style.setProperty(
+        "height",
+        `${window.innerHeight}px`,
+        "important"
+      );
+      // Reparenting would reload the iframe; hide the site's own fixed/sticky
+      // chrome that would otherwise paint above the dialog instead.
+      this.hideChromeAboveModal();
       return;
     }
     this.wrapper.removeAttribute("data-modal");
+    this.restoreModalAncestors();
+    this.restoreModalChrome();
     this.wrapper.style.removeProperty("inset");
     this.wrapper.style.removeProperty("width");
     this.wrapper.style.removeProperty("height");
@@ -322,12 +635,28 @@ class ConnectedOverlay implements OverlayMount {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.restoreModalAncestors();
+    this.restoreModalChrome();
     this.resizeObserver.disconnect();
     window.removeEventListener("resize", this.schedule);
     window.removeEventListener("scroll", this.schedule, { capture: true });
     if (this.frameRequest !== 0) {
       cancelAnimationFrame(this.frameRequest);
       this.frameRequest = 0;
+    }
+    this.stopResize();
+    if (this.resizeGrip) {
+      this.resizeGrip.removeEventListener("pointerdown", this.startResize);
+      this.resizeGrip.removeEventListener("pointermove", this.moveResize);
+      this.resizeGrip.removeEventListener("pointerup", this.finishResize);
+      this.resizeGrip.removeEventListener("pointercancel", this.finishResize);
+      this.resizeGrip.removeEventListener("lostpointercapture", this.finishResize);
+      this.resizeGrip.removeEventListener("keydown", this.keyResize);
+      this.resizeGrip.remove();
+      this.resizeGrip = null;
+    }
+    for (const entry of this.savedTargetSizing) {
+      restoreStyle(this.target, entry.property, entry.style);
     }
     this.wrapper.remove();
     this.spacer?.remove();
@@ -363,6 +692,8 @@ export function mountOverlay(options: {
   slot: EditorSlotInfo;
   src: string;
   title: string;
+  /** Opt in to native-height resizing for an editor in normal document flow. */
+  resizeLabel?: string;
 }): OverlayMount | null {
   const target = resolveTarget(options.slot.selector);
   if (!target || !target.isConnected) {
@@ -377,6 +708,7 @@ export function mountOverlay(options: {
     target,
     parent,
     options.src,
-    options.title
+    options.title,
+    options.resizeLabel
   );
 }

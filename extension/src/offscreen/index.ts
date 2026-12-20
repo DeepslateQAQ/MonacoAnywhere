@@ -155,6 +155,37 @@ chrome.runtime.onConnect.addListener((port) => {
           );
         break;
       }
+      case "ma/backend-write-file": {
+        const session = sessions.get(message.sessionId);
+        if (!session) {
+          post({
+            type: "ma/backend-write-file-result",
+            sessionId: message.sessionId,
+            id: message.id,
+            ok: false
+          });
+          break;
+        }
+        void session.backend
+          .writeFile(message.uri, message.text)
+          .then((ok) =>
+            post({
+              type: "ma/backend-write-file-result",
+              sessionId: message.sessionId,
+              id: message.id,
+              ok
+            })
+          )
+          .catch(() =>
+            post({
+              type: "ma/backend-write-file-result",
+              sessionId: message.sessionId,
+              id: message.id,
+              ok: false
+            })
+          );
+        break;
+      }
       case "ma/backend-close":
         void closeSession(message.sessionId, "requested");
         break;

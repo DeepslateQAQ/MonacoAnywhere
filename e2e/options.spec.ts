@@ -55,6 +55,20 @@ test("settings page uses a category list and a settings pane", async () => {
     await expect(page.locator("#ma-backend-validation")).toContainText(/\S/);
     await expect(page.locator("#ma-validate-backend")).toBeDisabled();
 
+    // Clipping a ligature to the icon box can hide a missing font or glyph.
+    // Measure the actual text run, not the fixed-size containing element.
+    for (const category of ["services", "editor"]) {
+      const leading = page.locator(`[data-value="${category}"] .m3e-list-item__leading`);
+      const widthInEm = await leading.evaluate(async (element) => {
+        await document.fonts.ready;
+        const icon = element.querySelector(".m3e-icon") ?? element;
+        const range = document.createRange();
+        range.selectNodeContents(icon);
+        return range.getBoundingClientRect().width / parseFloat(getComputedStyle(icon).fontSize);
+      });
+      expect(widthInEm).toBeCloseTo(1, 1);
+    }
+
     // Two panes at this width: the categories and one settings section.
     await expect.poll(() => paneDisplays(page)).toEqual({ list: "flex", detail: "flex" });
     await expect.poll(() => visiblePanels(page)).toEqual(["services"]);
@@ -68,12 +82,40 @@ test("settings page uses a category list and a settings pane", async () => {
     expect(await page.locator("#ma-panel-title").textContent()).not.toBe(firstTitle);
     expect(new URL(page.url()).hash).toBe("#editor");
 
-    // Tab width defaults to 4 spaces and persists through Save.
+    // Numeric settings are number inputs, not dropdowns, and persist on Save.
     const tabSize = page.locator("#ma-editor-tab-size");
     await expect(tabSize).toHaveValue("4");
-    await expect(tabSize.locator("option")).toHaveCount(7);
-    await tabSize.selectOption("2");
+    await tabSize.fill("2");
+    const draftDelay = page.locator("#ma-draft-save-delay");
+    await expect(draftDelay).toHaveValue("1000");
+    await draftDelay.fill("2500");
+    await expect(page.locator("#ma-editor-preview pre")).toHaveCSS("tab-size", "2");
+    // Saving an immediate preference must not reset pending edits in another section.
+    await page.locator('#ma-options-nav-list [data-value="appearance"]').click();
+    await page.locator('#ma-theme-group [role="radio"]').last().click();
+    await expect(page.locator("body")).toHaveAttribute("data-theme", "dark");
+    await page.locator('[data-section="editor"]').click();
+    await expect(tabSize).toHaveValue("2");
+    await expect(draftDelay).toHaveValue("2500");
     await page.locator("#ma-save").click();
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const stored = await chrome.storage.local.get("settings:v1");
+          const settings = stored["settings:v1"] as
+            | { editorTabSize?: number; draftSaveDelayMs?: number }
+            | undefined;
+          return [settings?.editorTabSize ?? null, settings?.draftSaveDelayMs ?? null];
+        })
+      )
+      .toEqual([2, 2500]);
+    // An out-of-range value is refused instead of silently stored.
+    await tabSize.fill("9");
+    await page.locator("#ma-save").click();
+    const status = page.locator("#ma-options-status");
+    await expect(status).toBeVisible();
+    await expect(status).toHaveAttribute("data-kind", "error");
+    await expect(status).not.toHaveText("");
     await expect
       .poll(() =>
         page.evaluate(async () => {
@@ -85,6 +127,7 @@ test("settings page uses a category list and a settings pane", async () => {
         })
       )
       .toBe(2);
+    await tabSize.fill("4");
 
     // Below 840px the same scaffold shows one pane and navigates on a pick.
     await page.setViewportSize({ width: 720, height: 820 });

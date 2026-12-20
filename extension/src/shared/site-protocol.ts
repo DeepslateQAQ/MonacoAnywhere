@@ -54,10 +54,12 @@ export type SiteSelfTestFailure =
   | "timeout"
   | "network"
   | "busy"
+  | "no-source"
   | "no-contest"
   | "no-language"
   | "no-token"
-  | "too-large";
+  | "too-large"
+  | "unsupported";
 
 /** Terminal state of one self-test request, success or failure. */
 export type SiteSelfTestOutcome = {
@@ -94,7 +96,22 @@ export type SiteCommand =
   | { kind: "site-remote-status" }
   | { kind: "site-remote-configure"; mode: "site" | "local" }
   | { kind: "subscribe"; slotId: string }
-  | { kind: "unsubscribe"; slotId: string };
+  | { kind: "unsubscribe"; slotId: string }
+  | { kind: "pretest-target" };
+
+/**
+ * Where a site's own self-test entry lives. The extension never assembles
+ * these URLs; the page supplies them and they must stay on its origin.
+ */
+export interface SitePretestTarget {
+  /** Submit URL Hydro itself posts a pretest to. */
+  readonly submitUrl: string;
+  /**
+   * WebSocket URL (absolute, or page-relative) on which Hydro pushes
+   * `{ rdoc }` snapshots for the issued record.
+   */
+  readonly connUrl: string;
+}
 
 export interface SiteResultData {
   sites?: EditorSlotInfo[];
@@ -106,6 +123,8 @@ export interface SiteResultData {
   problemKey?: string;
   siteRemote?: SiteRemoteState;
   supported?: boolean;
+  /** Hydro only: the site's own pretest entry points, as the page declares. */
+  pretest?: SitePretestTarget;
 }
 
 export interface SiteContext {
@@ -254,6 +273,7 @@ export function isContentToMain(value: unknown): value is ContentToMain {
   switch (command.kind) {
     case "locate":
     case "site-remote-status":
+    case "pretest-target":
       return true;
     case "configure-generic":
       return isRecord(command.rule);
@@ -304,8 +324,10 @@ const SELF_TEST_FAILURES: Record<SiteSelfTestFailure, true> = {
   busy: true,
   "no-contest": true,
   "no-language": true,
+  "no-source": true,
   "no-token": true,
-  "too-large": true
+  "too-large": true,
+  unsupported: true
 };
 
 export function isSiteSelfTestFailure(

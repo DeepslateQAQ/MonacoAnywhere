@@ -58,7 +58,7 @@ import {
   type LanguageOptionInfo,
   type SiteContext
 } from "../shared/site-protocol.js";
-import { getLocale, setLocale, t } from "../ui/i18n.js";
+import { getLocale, setLocale, t, type MessageKey } from "../ui/i18n.js";
 import { applyEditorThemeAccent } from "../ui/editor-accent.js";
 import { el, openDialog, setStatus } from "../ui/primitives.js";
 import { Snackbar, type SnackbarAction } from "../ui/snackbar.js";
@@ -455,6 +455,7 @@ function setDraftStatus(
 }
 
 function showDraftSaveError(error: unknown): void {
+  setDraftIndicator("error");
   setDraftStatus(
     "error",
     t("editor.draft.saveError", { error: String(error) }),
@@ -462,29 +463,17 @@ function showDraftSaveError(error: unknown): void {
   );
 }
 
-function applyThemePreference(theme: Settings["theme"]): void {
-  const root = document.querySelector<HTMLElement>(".ma-ui");
-  if (!root) {
-    return;
-  }
-  if (theme === "light" || theme === "dark") {
-    root.dataset.theme = theme;
-  } else {
-    delete root.dataset.theme;
-  }
-}
-
 function applyEditorPreferences(settings: Settings): void {
   currentSettings = settings;
   currentBackend = settings.backend;
   setLocale(settings.locale);
   selfTest.refreshLabels();
-  applyThemePreference(settings.theme);
-  selfTest.setTheme(settings.theme === "system" ? null : settings.theme);
+  draftSession?.setDebounceMs(settings.draftSaveDelayMs);
   const resolvedFontFamily =
     settings.editorFontFamily.trim() || DEFAULT_SETTINGS.editorFontFamily;
   selfTest.setFontFamily(resolvedFontFamily);
   selfTest.setTabSize(settings.editorTabSize);
+  void languageSession?.setFormatIndentWidth(settings.editorTabSize);
 
   const theme =
     settings.editorTheme.trim() ||
@@ -517,8 +506,13 @@ function applyEditorPreferences(settings: Settings): void {
       ? "vs-dark"
       : "vs";
   document.documentElement.dataset.maEditorTheme = appliedTheme;
+  // The page has more than one .ma-ui root (header, self-test panel). All of
+  // them follow the editor theme's own tone, not the UI preference: a light-OS
+  // user on the default vs-dark editor must not get a light panel.
+  const tone = editorThemeTone(appliedTheme);
   const uiRoot = document.querySelector<HTMLElement>(".ma-ui");
-  if (uiRoot) uiRoot.dataset.theme = editorThemeTone(appliedTheme);
+  if (uiRoot) uiRoot.dataset.theme = tone;
+  selfTest.setTheme(tone);
   applyEditorThemeAccent(uiRoot, appliedTheme);
 
   editor.updateOptions({
@@ -667,48 +661,155 @@ function profileKey(profile: CompilerProfile): string {
   ]);
 }
 
-function previewPane(title: string, record: DraftRecord): HTMLElement {
-  const code =
-    record.code.length === 0 ? t("editor.draft.empty") : record.code;
-  return el(
-    "section",
-    {
-      style: {
-        display: "flex",
-        flexDirection: "column",
-        gap: "6px",
-        minInlineSize: "0"
-      }
-    },
-    [
+function draftPreviewBlock(title: string, code: string): HTMLElement {
+  return el("section", { style: { display: "grid", gap: "6px" } }, [
+    el("h3", { style: { margin: "0", fontSize: "14px" } }, [title]),
+    el(
+      "pre",
+      {
+        style: {
+          margin: "0",
+          padding: "8px",
+          maxBlockSize: "220px",
+          overflow: "auto",
+          whiteSpace: "pre-wrap",
+          fontFamily: "monospace",
+          fontSize: "12px",
+          direction: "ltr",
+          textAlign: "left",
+          border: "1px solid var(--m3e-sys-color-outline-variant)",
+          borderRadius: "8px",
+          backgroundColor: "var(--m3e-sys-color-surface-container-lowest)"
+        },
+        "aria-label": title
+      },
+      [code.length === 0 ? t("editor.draft.empty") : code]
+    )
+  ]);
+}
+
+function conflictDiffSection(conflict: DraftConflict): HTMLElement {
+  const caption = (title: string, record: DraftRecord): HTMLElement =>
+    el("div", {}, [
       el("h3", { style: { margin: "0", fontSize: "14px" } }, [title]),
       el("p", { class: "ma-meta" }, [
         t("editor.draft.saved", { time: formatTime(record.updatedAt) })
-      ]),
-      el(
-        "pre",
-        {
-          style: {
-            margin: "0",
-            padding: "8px",
-            maxBlockSize: "220px",
-            overflow: "auto",
-            whiteSpace: "pre-wrap",
-            fontFamily: "monospace",
-            fontSize: "12px",
-            direction: "ltr",
-            textAlign: "left",
-            border: "1px solid var(--m3e-sys-color-outline-variant)",
-            borderRadius: "8px",
-            backgroundColor:
-              "var(--m3e-sys-color-surface-container-lowest)"
-          },
-          "aria-label": title
-        },
-        [code]
-      )
-    ]
-  );
+      ])
+    ]);
+  return el("section", { class: "ma-conflict-diff" }, [
+    el(
+      "div",
+      {
+        style: {
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gap: "12px"
+        }
+      },
+      [
+        caption(t("editor.draft.previewThis"), conflict.local),
+        caption(t("editor.draft.previewOther"), conflict.remote)
+      ]
+    ),
+    el("p", { class: "ma-meta", style: { margin: "0" } }, [
+      t("editor.draft.diffLegend")
+    ]),
+    el("div", {
+      class: "ma-draft-diff",
+      role: "group",
+      "aria-label": t("editor.draft.diffAriaLabel")
+    })
+  ]);
+}
+
+/**
+ * One inline, read-only diff of the two drafts. Inline keeps a narrow dialog
+ * readable; red lines exist only in this tab, green lines only in the other.
+ */
+function mountConflictDiff(
+  body: HTMLElement,
+  conflict: DraftConflict
+): () => void {
+  const host = body.querySelector<HTMLElement>(".ma-draft-diff");
+  if (!host) return () => undefined;
+  const original = monaco.editor.createModel(conflict.local.code, "cpp");
+  const modified = monaco.editor.createModel(conflict.remote.code, "cpp");
+  let editor: monaco.editor.IStandaloneDiffEditor | null = null;
+  let sideBySide: boolean | null = null;
+  let scheduled = 0;
+  let attempts = 0;
+
+  const build = (wide: boolean): void => {
+    editor?.dispose();
+    sideBySide = wide;
+    editor = monaco.editor.createDiffEditor(host, {
+      readOnly: true,
+      originalEditable: false,
+      originalAriaLabel: t("editor.draft.previewThis"),
+      modifiedAriaLabel: t("editor.draft.previewOther"),
+      // A wide pane gets the two-column view; a narrow one stays inline so
+      // each line keeps a readable width. renderSideBySide is not dynamic on
+      // an existing diff editor, so crossing the threshold rebuilds it.
+      renderSideBySide: wide,
+      // Otherwise Monaco forces inline below its own 900px breakpoint and
+      // ignores renderSideBySide entirely.
+      useInlineViewWhenSpaceIsLimited: false,
+      diffWordWrap: wide ? "off" : "on",
+      automaticLayout: true,
+      minimap: { enabled: false },
+      lineNumbers: "on",
+      glyphMargin: false,
+      folding: false,
+      scrollBeyondLastLine: false,
+      renderOverviewRuler: false,
+      overviewRulerLanes: 0,
+      wordWrap: wide ? "off" : "on",
+      fontSize: 12,
+      lineHeight: 16,
+      fontFamily:
+        currentSettings?.editorFontFamily.trim() ||
+        DEFAULT_SETTINGS.editorFontFamily,
+      padding: { top: 6, bottom: 6 },
+      scrollbar: {
+        verticalScrollbarSize: 10,
+        horizontalScrollbarSize: 10,
+        useShadows: false
+      }
+    });
+    editor.setModel({ original, modified });
+  };
+
+  const applyMode = (): void => {
+    scheduled = 0;
+    const width = host.clientWidth;
+    if (width <= 0) {
+      // The dialog may still be laying out; retry a few frames.
+      if (attempts++ < 12) {
+        scheduled = requestAnimationFrame(applyMode);
+      }
+      return;
+    }
+    attempts = 0;
+    const wide = width >= 680;
+    if (wide !== sideBySide) build(wide);
+  };
+
+  const schedule = (): void => {
+    if (scheduled === 0) scheduled = requestAnimationFrame(applyMode);
+  };
+
+  const observer =
+    typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
+  observer?.observe(host);
+  schedule();
+
+  return () => {
+    if (scheduled !== 0) cancelAnimationFrame(scheduled);
+    observer?.disconnect();
+    editor?.dispose();
+    original.dispose();
+    modified.dispose();
+  };
 }
 
 function conflictChoiceLabel(choice: DraftConflictChoice): string {
@@ -775,45 +876,83 @@ function conflictBody(conflict: DraftConflict): HTMLElement {
     );
   }
 
-  return el("div", { style: { display: "grid", gap: "12px" } }, [
-    el("p", {}, [
-      t("editor.draft.conflictBody", {
-        thisTime: formatTime(conflict.local.updatedAt),
-        otherTime: formatTime(conflict.remote.updatedAt)
-      })
+  return el("div", { class: "ma-conflict-body" }, [
+    el("div", { class: "ma-conflict-controls" }, [
+      el("p", {}, [
+        t("editor.draft.conflictBody", {
+          thisTime: formatTime(conflict.local.updatedAt),
+          otherTime: formatTime(conflict.remote.updatedAt)
+        })
+      ]),
+      el("p", { class: "ma-meta" }, [
+        t(
+          conflict.otherWriterActive
+            ? "editor.draft.otherActive"
+            : "editor.draft.otherInactive"
+        )
+      ]),
+      fieldset
     ]),
-    el("p", { class: "ma-meta" }, [
-      t(
-        conflict.otherWriterActive
-          ? "editor.draft.otherActive"
-          : "editor.draft.otherInactive"
-      )
-    ]),
-    fieldset,
-    el(
-      "div",
-      {
-        style: {
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-          gap: "12px"
-        }
-      },
-      [
-        previewPane(t("editor.draft.previewThis"), conflict.local),
-        previewPane(t("editor.draft.previewOther"), conflict.remote)
-      ]
-    )
+    conflictDiffSection(conflict)
   ]);
 }
 
-function showSaved(record: DraftRecord, wrote: boolean): void {
-  setDraftStatus(
-    "info",
-    wrote
-      ? t("editor.draft.saved", { time: formatTime(record.updatedAt) })
-      : t("editor.draft.unchanged")
+type DraftIndicatorState = "dirty" | "saving" | "saved" | "error";
+
+/** One glyph per state, the way a status-bar save indicator reads at a glance. */
+const DRAFT_INDICATOR_GLYPH: Readonly<Record<DraftIndicatorState, string>> = {
+  dirty: "\u25CF",
+  saving: "\u21BB",
+  saved: "\u2713",
+  error: "!"
+};
+
+const DRAFT_INDICATOR_LABEL: Readonly<Record<DraftIndicatorState, MessageKey>> = {
+  dirty: "editor.draft.state.dirty",
+  saving: "editor.draft.state.saving",
+  saved: "editor.draft.state.saved",
+  error: "editor.draft.state.error"
+};
+
+let draftStateNodes: HTMLElement[] | null = null;
+
+/**
+ * The standalone toolbar and the site toolbar each carry one indicator; site
+ * mode hides the former, so both must follow the same state.
+ */
+function setDraftIndicator(
+  state: DraftIndicatorState | "idle",
+  updatedAt?: number
+): void {
+  draftStateNodes ??= Array.from(
+    document.querySelectorAll<HTMLElement>(".ma-draft-state")
   );
+  const label =
+    state === "idle"
+      ? ""
+      : t(
+          DRAFT_INDICATOR_LABEL[state],
+          updatedAt === undefined ? {} : { time: formatTime(updatedAt) }
+        );
+  for (const node of draftStateNodes) {
+    if (state === "idle") {
+      node.hidden = true;
+      delete node.dataset.state;
+      node.textContent = "";
+      node.removeAttribute("title");
+      node.removeAttribute("aria-label");
+      continue;
+    }
+    node.hidden = false;
+    node.dataset.state = state;
+    node.textContent = DRAFT_INDICATOR_GLYPH[state];
+    node.title = label;
+    node.setAttribute("aria-label", label);
+  }
+}
+
+function showSaved(record: DraftRecord, _wrote: boolean): void {
+  setDraftIndicator("saved", record.updatedAt);
 }
 
 function handleSaveResult(result: DraftSaveResult): void {
@@ -919,14 +1058,23 @@ async function openConflictDialog(conflict: DraftConflict): Promise<void> {
 
   try {
     const body = conflictBody(workingConflict);
-    const accepted = await openDialog(
+    const answer = openDialog(
       t("editor.draft.conflictTitle"),
       body,
       {
         confirm: t("editor.draft.applyChoice"),
-        cancel: t("editor.draft.decideLater")
+        cancel: t("editor.draft.decideLater"),
+        className: "ma-dialog--conflict"
       }
     );
+    // The body is in the document by now; the diff owns its models.
+    const disposeDiff = mountConflictDiff(body, workingConflict);
+    let accepted: boolean;
+    try {
+      accepted = await answer;
+    } finally {
+      disposeDiff();
+    }
     conflictDialogOpen = false;
     if (!accepted) {
       setDraftStatus("error", t("editor.draft.deferred"), {
@@ -963,6 +1111,9 @@ function showConflict(conflict: DraftConflict): Promise<void> {
 
 function handleDraftEvent(event: DraftSessionEvent): void {
   switch (event.type) {
+    case "saving":
+      setDraftIndicator("saving");
+      break;
     case "saved":
       pendingConflict = null;
       pendingLocalEditAt = 0;
@@ -977,6 +1128,7 @@ function handleDraftEvent(event: DraftSessionEvent): void {
       }
       break;
     case "lease-lost":
+      setDraftIndicator("error");
       setDraftStatus("error", t("editor.draft.leaseLost"), {
         label: t("editor.draft.retrySave"),
         run: () => {
@@ -1016,6 +1168,7 @@ function closeDraftSession(): void {
   pendingConflict = null;
   pendingLocalEditAt = 0;
   draftSnackbar.clear();
+  setDraftIndicator("idle");
 }
 
 function draftRestoreLabels(stored: DraftRecord): {
@@ -1046,6 +1199,8 @@ async function initialiseDrafts(): Promise<void> {
   let session: DraftSession | null = null;
   try {
     session = await openDraftSession(parts, {
+      debounceMs:
+        currentSettings?.draftSaveDelayMs ?? DEFAULT_SETTINGS.draftSaveDelayMs,
       onError: (error: unknown) => {
         if (epoch !== draftEpoch) {
           return;
@@ -1060,13 +1215,14 @@ async function initialiseDrafts(): Promise<void> {
     }
     if (stored) {
       session.adopt(stored);
+      setDraftIndicator("saved", stored.updatedAt);
       if (stored.code !== model.getValue()) {
         const labels = draftRestoreLabels(stored);
         const accepted = await openDialog(
           t("editor.draft.restoreTitle"),
           el("div", { style: { display: "grid", gap: "12px" } }, [
             el("p", {}, [labels.body]),
-            previewPane(t("editor.draft.previewOther"), stored)
+            draftPreviewBlock(t("editor.draft.storedPreview"), stored.code)
           ]),
           {
             confirm: labels.confirm,
@@ -1146,6 +1302,7 @@ model.onDidChangeContent(() => {
   }
   try {
     draftSession.scheduleSave(input);
+    setDraftIndicator("dirty");
   } catch (error: unknown) {
     showDraftSaveError(error);
   }
@@ -1397,6 +1554,9 @@ async function startLanguageServices(
       monaco,
       profile,
       engine,
+      // clangd's formatter only honours a workspace .clang-format; keep it in
+      // step with the editor's indent width from the first session onwards.
+      formatIndentWidth: settings.editorTabSize,
       generation: ++languageGeneration,
       onStatus(status) {
         if (epoch !== languageEpoch || !statusNode) {

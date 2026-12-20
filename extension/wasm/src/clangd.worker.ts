@@ -32,7 +32,19 @@ interface ReadFileMessage {
   path: string;
 }
 
-type Incoming = InitMessage | SendMessage | StopMessage | ReadFileMessage;
+interface WriteFileMessage {
+  type: "writeFile";
+  id: number;
+  path: string;
+  bytes: ArrayBuffer;
+}
+
+type Incoming =
+  | InitMessage
+  | SendMessage
+  | StopMessage
+  | ReadFileMessage
+  | WriteFileMessage;
 
 interface EmscriptenModule {
   HEAPU8: Uint8Array;
@@ -149,6 +161,35 @@ self.addEventListener("message", (event: MessageEvent<Incoming>) => {
   if (data.type === "send") {
     pending.push(data.json);
     wakeLoop();
+    return;
+  }
+  if (data.type === "writeFile") {
+    if (!engine) {
+      post({ type: "writeFileResult", id: data.id, error: "engine-not-ready" });
+      return;
+    }
+    const segments = data.path.split("/");
+    if (
+      !data.path.startsWith("/workspace/") ||
+      segments.some((segment) => segment === ".." || segment === ".") ||
+      segments[segments.length - 1] !== ".clang-format" ||
+      data.bytes.byteLength > 64 * 1024
+    ) {
+      post({ type: "writeFileResult", id: data.id, error: "forbidden-path" });
+      return;
+    }
+    try {
+      const slash = data.path.lastIndexOf("/");
+      if (slash > 0) engine.FS.mkdirTree(data.path.slice(0, slash));
+      engine.FS.writeFile(data.path, new Uint8Array(data.bytes));
+      post({ type: "writeFileResult", id: data.id, ok: true });
+    } catch (error: unknown) {
+      post({
+        type: "writeFileResult",
+        id: data.id,
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
     return;
   }
   if (data.type === "readFile") {

@@ -18,6 +18,8 @@ export interface DialogOptions {
   cancel?: string;
   /** Explicit UI host for asynchronous dialogs when focus is outside the toolbar. */
   host?: ShadowRoot | HTMLElement;
+  /** Extra class on the dialog element, for page-specific layouts. */
+  className?: string;
 }
 
 export interface StatusOptions {
@@ -178,7 +180,7 @@ export function openDialog(
   const bodyId = `ma-dialog-body-${dialogSequence}`;
 
   const dialog = el("dialog", {
-    class: "ma-ui m3e-dialog ma-dialog",
+    class: `ma-ui m3e-dialog ma-dialog${opts.className ? ` ${opts.className}` : ""}`,
     role: "dialog",
     "aria-labelledby": titleId,
     "aria-describedby": bodyId

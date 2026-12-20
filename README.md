@@ -38,12 +38,47 @@ The project is licensed `AGPL-3.0-only`.
   gradient edges and arrows rather than a scrollbar. Runs go through the page's
   own Custom Test service with the signed-in session and the page's current
   language. The panel reports AC or WA after ignoring end-of-line whitespace and
-  trailing blank lines, writes a compiler log into the output pane for a compile
-  error, and keeps runtime errors, time limits, truncated output, and transport
-  failures in a log strip that stays hidden while it is empty. A wrong answer
+  trailing blank lines, and every diagnostic — program output, compiler log,
+  runtime stderr, truncation note, or a refused/mistimed request — lands in the
+  program-output pane, so there is one place to look. A wrong answer
   marks the disagreeing lines on both sides using a line-level diff, so one
-  inserted or missing line does not smear the rest of the file. The panel's
-  editors are plain text only: no language session is attached to them.
+  inserted or missing line does not smear the rest of the file. The fast-forward
+  button runs every sample in order, colours each sample chip with the verdict
+  it earned, and stops at the first anomaly with that sample's input, expected
+  output and program output on screen. The panel's editors are plain text only:
+  no language session is attached to them.
+- The same panel serves Hydro, on `hydro.ac` and on self-hosted deployments:
+  detection is `data-app="Hydro"`. A run posts exactly what Hydro's own panel
+  posts — `{ lang, code, input: [stdin], pretest: true }` to `postSubmitUrl` —
+  and the judged record arrives on the site's own socket,
+  `ws_prefix + pretestConnUrl` (`/record-conn?pretest=1&…`), matched by the
+  record id the POST returns. That socket is the only channel that carries the
+  result: the record page is an HTML render and the list projection drops
+  `testCases`, so the panel subscribes before submitting and maps the final
+  snapshot (status, `time`, `memory`, `compilerTexts`, and the run case whose
+  message is `ExitCode: N` followed by the program output). Samples come from
+  the rendered statement's headings or `inputN`/`outputN` code blocks. When the
+  statement is absent (notably on submit pages), a same-origin problem-detail
+  GET with `Accept: application/json` reads the public statement while preserving
+  the domain prefix and query parameters, including the contest/homework `tid`.
+  Legacy multilingual `pdoc.content` and current inline `statements` are supported;
+  Markdown/HTML sample pairs are deduplicated and capped at 20 pairs / 512 KiB.
+  Failed reads leave manual self-testing available; page teardown cancels the
+  request so another problem cannot receive stale samples.
+  Hydro's built-in pretest panel is closed through the site's own
+  toolbar toggle while the overlay is mounted — so its Allotment layout reflows
+  instead of leaving an empty band — and that toggle is hidden too. Both are
+  restored on teardown. Submit pages expose none of those pretest keys (their
+  template only sets `pdoc`), so the same channel is rebuilt there from the
+  page's own route, domain prefix, homework id and `UserContext`, and the form's
+  own `select[name="lang"]` supplies the language.
+- Hydro submit forms start with an editor area of at least 425 px, plus separate
+  page space for the self-test panel. The bottom grip resizes the editor vertically
+  (also with Up/Down keys; Shift uses larger steps), down to a 240 px base area.
+  Collapsing the self-test panel moves the following form controls up without
+  shrinking the code editor. Resizing never reloads the iframe, and teardown
+  restores the native textarea's original sizing. Hydro's fixed-height IDE keeps
+  its existing pane layout instead of growing the page.
 - Hydro deployments are identified from `data-app="Hydro"`, not a fixed domain.
   The online IDE keeps its problem URL; detection also checks the
   `mode--scratchpad` body state. Its unnamed `<select class="select">` language
@@ -59,19 +94,14 @@ The project is licensed `AGPL-3.0-only`.
   and theme controls live in the popup: a status card, a connected backend
   button group (including site service on Hydro), a theme selector, and buttons
   for the standalone editor and settings.
-- The settings page follows the Android Settings layout on an M3E list-detail
-  scaffold: five segmented rounded tiles with round tinted icon badges and
-  two-line labels sit on the left, while the selected category renders as
-  grouped rounded cards of setting rows (title, supporting text, and a trailing
-  value/select, inline field, or tonal segmented button group) with section
-  labels above each card. Saving is a tonal extended FAB pinned to the bottom
-  end of the settings pane, and the setup wizard is a navigation row in the
-  current-state card. Changing the backend clears its validation, which can be
-  re-run from the validation row in options with the same real completion
-  probe the setup wizard uses; the wizard remains for pack installation. The detail column fills the pane's width on wide windows;
-  below 840 px the scaffold shows one pane, a category pick navigates to the
-  section, and an arrow icon button returns to the list. The selected category
-  is kept in the URL hash.
+- Settings has five sections in a collapsible sidebar. Below 840 px, pick a
+  category to open it and use the back arrow to return. The URL keeps the
+  selected section. Editor settings preview a C++ sample as you change the
+  font, indentation and theme. Use **Save changes** in the header to apply
+  your edits. Interface theme and language changes are saved immediately.
+  Changing the default backend clears its verification. Run the completion
+  check in **Language services** to verify it again, or open the setup wizard
+  from the sidebar to install a toolchain pack.
 - The default editor font is CSS `monospace`, so the editor uses the user's
   browser-configured monospace font. A custom CSS font stack can be entered in
   settings; the legacy built-in default is migrated to `monospace`.
@@ -96,10 +126,12 @@ The project is licensed `AGPL-3.0-only`.
   load: Simplified Chinese uses Monaco's bundled NLS table, other locales keep
   Monaco's inline English strings. Context menus, find, and command palette use
   explicit opaque theme colors.
-- Draft feedback and settings confirmations use M3E Snackbar, including its
-  inverse surface, motion, hover/focus timeout pause, and action/dismiss controls.
-  Informational messages time out after four seconds; errors and actions remain
-  until addressed or dismissed. Replacement cancels stale actions.
+- Settings confirmations and draft *errors*/conflicts use M3E Snackbar,
+  including its inverse surface, motion, hover/focus timeout pause, and
+  action/dismiss controls. Informational messages time out after four seconds;
+  errors and actions remain until addressed or dismissed. Replacement cancels
+  stale actions. A successful draft save is quiet: it only updates the
+  status-bar symbol.
 - Persistent setup/backend notices and the generic picker use M3E cards,
   buttons, and text fields in isolated shadow roots. Picking temporarily hides
   the persistent notice so the two panels cannot overlap. Progress and
@@ -110,9 +142,21 @@ The project is licensed `AGPL-3.0-only`.
   official `catppuccin/vscode` theme definitions.
 - Manually enabled origins use an explicit picker and persisted generic rules;
   the popup requests the optional host permission and registers the origin.
+- The editor's tab width is written into the workspace's `.clang-format`
+  (`BasedOnStyle: LLVM`, `IndentWidth`/`TabWidth` = the setting, `UseTab:
+  Never`) on both backends, because clangd ignores an LSP formatting request's
+  own `tabSize`. clangd re-reads that file on every Format Document, so a new
+  width applies without restarting the language service. Verified against
+  clangd 23 directly; the e2e harness carries no toolchain pack to format with.
 - Drafts are stored in IndexedDB keyed by origin/account/problem/slot, with
-  revision and writer-session checks, leases, cross-tab broadcasts, conflict UI,
-  and local-only recovery.
+  revision and writer-session checks, leases, cross-tab broadcasts, conflict UI
+  (a full-bleed dialog: controls left, one Monaco diff right, two-column on
+  wide panes and inline on narrow ones; while it is open the overlay covers the
+  editor viewport, its clipping ancestors are temporarily unclipped and the
+  site's fixed chrome is hidden — all restored from saved inline styles when it
+  closes), and local-only recovery. Autosave waits out a configurable idle delay
+  (options → Editor) and reports its state with one status-bar symbol: dirty,
+  saving, saved, or failed.
 - Onboarding, options, popup, and editor UI are shared M3E surfaces with
   Simplified Chinese/English messages, light/dark/system themes, reduced-motion
   handling, focus restoration, and keyboard-operable controls. Compiler-option,

@@ -163,6 +163,16 @@ export type LanguageControl =
       readonly reason: string;
     };
 
+export interface SitePretestTarget {
+  /** Submit URL Hydro itself posts a pretest to. */
+  readonly submitUrl: string;
+  /**
+   * WebSocket URL (absolute, or page-relative) on which Hydro pushes
+   * `{ rdoc }` snapshots for the issued record.
+   */
+  readonly connUrl: string;
+}
+
 export interface SiteContextInfo {
   readonly site: SiteId;
   readonly originKey: string;
@@ -217,6 +227,11 @@ export interface SiteAdapter extends SiteBridge {
     slot: EditorSlot,
     optionId: string
   ): Promise<boolean>;
+  /**
+   * Hydro only: the site's own pretest entry, read from its page globals.
+   * Absent (or null) when the page exposes no such entry.
+   */
+  pretestTarget?(): SitePretestTarget | null;
 }
 
 export type SiteBridgeErrorCode =

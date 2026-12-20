@@ -7,22 +7,22 @@ Upstream path: variablefont (Material Symbols Rounded)
 Project: https://github.com/google/material-design-icons
 
 Subset source (build-time only):
-https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=code,settings,download,check,close,error,info,pause,play_arrow,restart_alt,expand_more,science,terminal,sync
+https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=code,settings,download,check,close,error,info,pause,play_arrow,restart_alt,expand_more,science,terminal,sync,fast_forward
 
 The requested WOFF2 was downloaded during the build and committed locally as
 extension/fonts/material-symbols-rounded-subset.woff2.
 
 Exact downloaded response (Google Fonts kit v388):
-https://fonts.gstatic.com/l/font?kit=sykg-zNym6YjUruM-QrEh7-nyTnjDwKNJ_190FjzarEZXoBEWN6na3e5Pryx4dcOC0WrjYpxgA_Lmtbc4j7wjnEK7OW-jM2Tg9fI18c85M5ifg&skey=70ddea8fe54d532e&v=v388
+https://fonts.gstatic.com/l/font?kit=sykg-zNym6YjUruM-QrEh7-nyTnjDwKNJ_190FjzarEZXoBEWN6na3e5Pryx4dcOC0WrjYpxgA_Imtbc4j7wjnEq7OW-jG19idtU1w__Jgdn-xM&skey=70ddea8fe54d532e&v=v388
 
-Font metadata: family "Material Symbols Rounded", TrueType in WOFF2, 17616 bytes.
+Font metadata: family "Material Symbols Rounded", TrueType in WOFF2, 18756 bytes.
 
 Subset SHA-256:
-0bafa79f10c02b4dcc7becc8ba912e66b4deeeb62e5d11d671398a47e6706dd9
+a6c2d3509c05bbe9cd796697d1af7d0fca0402ba2848f41264df3b8963394f35
 
 Glyphs included:
 code, settings, download, check, close, error, info, pause, play_arrow,
-restart_alt, expand_more, science, terminal, sync
+restart_alt, expand_more, science, terminal, sync, fast_forward
 
 License: Apache License 2.0; see LICENSE-material-symbols.txt.
 The extension makes no runtime request to Google Fonts.

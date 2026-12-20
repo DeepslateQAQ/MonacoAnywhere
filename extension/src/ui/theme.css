@@ -340,6 +340,107 @@
   border: 0 !important;
 }
 
+/* Options and popup controls share the same editor-derived accent. */
+:where(.ma-ui) .ma-brand {
+  position: relative;
+  inline-size: fit-content;
+  font-size: 21px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+:where(.ma-ui) .ma-brand::after {
+  content: "";
+  position: absolute;
+  inset: auto 4px -8px auto;
+  inline-size: 22px;
+  block-size: 4px;
+  border-radius: 4px;
+  background: var(--m3e-sys-color-primary);
+}
+
+:where(.ma-ui) .ma-field {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-inline-size: 0;
+  min-block-size: 56px;
+  padding-inline: 16px;
+  border: 1px solid var(--m3e-sys-color-outline);
+  border-radius: 16px;
+  background: var(--m3e-sys-color-surface);
+}
+
+:where(.ma-ui) .ma-field:focus-within {
+  border-color: var(--m3e-sys-color-primary);
+  outline: 1px solid var(--m3e-sys-color-primary);
+}
+
+:where(.ma-ui) .ma-field__label {
+  position: absolute;
+  inset-block-start: -9px;
+  inset-inline-start: 12px;
+  max-inline-size: calc(100% - 24px);
+  padding-inline: 5px;
+  color: var(--m3e-sys-color-on-surface-variant);
+  background: inherit;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+:where(.ma-ui) .ma-field:focus-within .ma-field__label {
+  color: var(--m3e-sys-color-primary);
+}
+
+:where(.ma-ui) .ma-field :is(input, select) {
+  flex: 1;
+  min-inline-size: 0;
+  inline-size: 100%;
+  block-size: 54px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font: inherit;
+  font-size: 16px;
+}
+
+:where(.ma-ui) .ma-field select { cursor: pointer; }
+:where(.ma-ui) .ma-field option { background: var(--m3e-sys-color-surface); }
+
+.ma-ui :is(.ma-segments, .ma-panel .m3e-button-group) {
+  display: flex;
+  inline-size: 100%;
+  gap: 3px;
+  align-items: stretch;
+}
+
+.ma-ui :is(.ma-segments, .ma-panel) .m3e-button-group__item {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  min-block-size: 56px;
+  block-size: auto;
+  padding: 8px 4px;
+  white-space: normal;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--m3e-sys-color-on-primary-container);
+  background-color: var(--m3e-sys-color-primary-container);
+}
+
+.ma-ui :is(.ma-segments, .ma-panel) .m3e-button-group__item[aria-checked="true"] {
+  background-color: var(--m3e-sys-color-primary);
+  color: var(--m3e-sys-color-on-primary);
+}
+
+/* The component reserves its pseudo-elements for ripples and focus rings. */
+.ma-ui :is(.ma-segments, .ma-panel) .m3e-button-group__item[aria-checked="false"] > .m3e-icon {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :where(.ma-ui) *,
   :where(.ma-ui) *::before,

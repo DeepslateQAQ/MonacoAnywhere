@@ -289,6 +289,7 @@ test("runs an AtCoder self-test through the custom test service", async () => {
   let id = 0;
   let pending = false;
   let compileError = false;
+  let resultDelayMs = 0;
   try {
     const html = await readFile(path.join("tests", "fixtures", "atcoder-task.html"), "utf8");
     await context.route(url, (route) =>
@@ -308,6 +309,9 @@ test("runs an AtCoder self-test through the custom test service", async () => {
       const finished = pending;
       pending = false;
       const failed = finished && compileError;
+      if (finished && resultDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, resultDelayMs));
+      }
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -344,17 +348,71 @@ test("runs an AtCoder self-test through the custom test service", async () => {
       .poll(async () => Math.round((await overlay.boundingBox())?.height ?? 0))
       .toBeGreaterThan(500);
 
-    // An empty log must not reserve a dark band under the three editors.
-    await expect(frame.locator("#ma-selftest-error")).toBeHidden();
-
     // Collapsing returns the reserved space to the code editor; the floating
-    // button is the way back.
-    await frame.locator('[data-selftest-action="collapse"]').click();
+    // button is the way back. The panel eases down instead of snapping, so the
+    // sampled frames include heights between the two endpoints.
+    const collapseFrames = await frame.locator("#ma-selftest").evaluate(
+      async (panel: HTMLElement) => {
+        const start = Math.round(panel.getBoundingClientRect().height);
+        const button = panel.querySelector<HTMLButtonElement>(
+          '[data-selftest-action="collapse"]'
+        );
+        button?.click();
+        const samples: number[] = [];
+        const began = performance.now();
+        await new Promise<void>((resolve) => {
+          const step = (): void => {
+            samples.push(Math.round(panel.getBoundingClientRect().height));
+            if (performance.now() - began < 320) {
+              requestAnimationFrame(step);
+            } else {
+              resolve();
+            }
+          };
+          requestAnimationFrame(step);
+        });
+        return { start, samples };
+      }
+    );
+    expect(collapseFrames.start).toBeGreaterThan(0);
+    expect(
+      collapseFrames.samples.some(
+        (height) => height > 0 && height < collapseFrames.start
+      )
+    ).toBe(true);
+    expect(collapseFrames.samples.at(-1)).toBe(0);
+
     await expect(frame.locator("#ma-selftest")).toBeHidden();
     await expect
       .poll(async () => Math.round((await overlay.boundingBox())?.height ?? 0))
       .toBeLessThan(500);
+    // Reopening eases the same way, and the page spacer follows frame by frame,
+    // so the page-side height also passes through intermediate values.
+    const pageFrames = page.evaluate((selector) => {
+      const overlayElement = document.querySelector(selector);
+      const samples: number[] = [];
+      const began = performance.now();
+      return new Promise<number[]>((resolve) => {
+        const step = (): void => {
+          if (overlayElement) {
+            samples.push(
+              Math.round(overlayElement.getBoundingClientRect().height)
+            );
+          }
+          if (performance.now() - began < 600) {
+            requestAnimationFrame(step);
+          } else {
+            resolve(samples);
+          }
+        };
+        requestAnimationFrame(step);
+      });
+    }, OVERLAY);
     await frame.locator('[data-selftest-action="expand"]').click();
+    const pageSamples = await pageFrames;
+    expect(
+      pageSamples.some((height) => height > 430 && height < 610)
+    ).toBe(true);
     await expect(frame.locator("#ma-selftest")).toBeVisible();
     await expect
       .poll(async () => Math.round((await overlay.boundingBox())?.height ?? 0))
@@ -427,9 +485,58 @@ test("runs an AtCoder self-test through the custom test service", async () => {
     await expect(status).toHaveAttribute("data-verdict", "compile-error", { timeout: 20_000 });
     await expect(status).toHaveCSS("color", "rgb(250, 219, 20)");
     await expect.poll(() => selfTestLine(frame, "output")).toContain("main.cpp:1:13: error");
-    await expect(frame.locator("#ma-selftest-error")).toBeHidden();
     expect(postedBodies).toHaveLength(4);
     expect(postedBodies[3]?.get("sourceCode")).toBe("int main(){ this is not cpp }");
+
+    // Batch testing walks every sample, paints each chip with its verdict, and
+    // stops on the first anomaly with that sample loaded.
+    compileError = false;
+    // Hold the first verdict so the per-sample fill is observable.
+    resultDelayMs = 800;
+    await frame.locator('[data-selftest-action="batch"]').click();
+    await expect.poll(() => selfTestLine(frame, "input")).toBe("1 2");
+    await expect.poll(() => selfTestLine(frame, "expected")).toBe("3");
+    resultDelayMs = 0;
+    const chipOne = frame.locator('[data-sample-index="1"]');
+    const chipTwo = frame.locator('[data-sample-index="2"]');
+    await expect(chipOne).toHaveAttribute("data-verdict", "accepted", { timeout: 20_000 });
+    await expect(chipTwo).toHaveAttribute("data-verdict", "wrong-answer", { timeout: 20_000 });
+    await expect(chipOne).toHaveCSS("color", "rgb(82, 196, 26)");
+    await expect(chipTwo).toHaveCSS("color", "rgb(231, 76, 60)");
+    await expect(status).toHaveAttribute("data-verdict", "wrong-answer");
+    await expect.poll(() => selfTestLine(frame, "input")).toBe("10 20");
+    await expect.poll(() => selfTestLine(frame, "expected")).toBe("30");
+    await expect.poll(() => selfTestLine(frame, "output")).toBe("3");
+    await expect(
+      frame.locator("#ma-selftest-expected .ma-selftest-line-mismatch")
+    ).toHaveCount(1);
+    await expect(frame.locator('[data-selftest-action="batch"]')).toBeEnabled();
+    expect(postedBodies).toHaveLength(6);
+    expect(postedBodies[4]?.get("input")).toBe("1 2");
+    expect(postedBodies[5]?.get("input")).toBe("10 20");
+
+    // Autosave runs behind a debounce and reports through one status symbol in
+    // the status row that site mode actually shows.
+    const draftIndicator = frame.locator("#ma-editor-site-toolbar .ma-draft-state");
+    await expect(draftIndicator).toBeVisible({ timeout: 15_000 });
+    await expect(draftIndicator).toHaveAttribute("data-state", "saved");
+    // Site mode hides the standalone toolbar, so exactly one indicator shows.
+    await expect(frame.locator(".ma-toolbar .ma-draft-state")).toBeHidden();
+
+    // An empty program is refused locally: no request, and the reason lands in
+    // the output pane instead of a misleading server error.
+    const sentBeforeEmpty = postedBodies.length;
+    await frame
+      .locator("#ma-editor .monaco-editor .view-lines")
+      .click({ position: { x: 16, y: 10 } });
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Backspace");
+    await frame.locator('[data-selftest-action="run"]').click();
+    await expect(status).toHaveAttribute("data-verdict", "failed", { timeout: 10_000 });
+    await expect
+      .poll(() => selfTestLine(frame, "output"))
+      .not.toBe("");
+    expect(postedBodies).toHaveLength(sentBeforeEmpty);
   } finally {
     await context.close();
     await rm(profile, { recursive: true, force: true });

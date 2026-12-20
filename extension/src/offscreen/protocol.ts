@@ -31,11 +31,20 @@ export interface ReadBackendFileMessage {
   uri: string;
 }
 
+export interface WriteBackendFileMessage {
+  type: "ma/backend-write-file";
+  sessionId: string;
+  id: number;
+  uri: string;
+  text: string;
+}
+
 export type OffscreenIncoming =
   | OpenBackendMessage
   | CloseBackendMessage
   | SendBackendMessage
-  | ReadBackendFileMessage;
+  | ReadBackendFileMessage
+  | WriteBackendFileMessage;
 
 export interface BackendReadyMessage {
   type: "ma/backend-ready";
@@ -68,9 +77,17 @@ export interface BackendFileMessage {
   text: string | null;
 }
 
+export interface BackendWriteFileMessage {
+  type: "ma/backend-write-file-result";
+  sessionId: string;
+  id: number;
+  ok: boolean;
+}
+
 export type OffscreenOutgoing =
   | BackendReadyMessage
   | BackendErrorMessage
   | BackendIncomingMessage
   | BackendClosedMessage
-  | BackendFileMessage;
+  | BackendFileMessage
+  | BackendWriteFileMessage;

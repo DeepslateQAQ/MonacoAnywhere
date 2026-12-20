@@ -38,6 +38,11 @@ import {
   type SessionProgress,
   type SessionStatus
 } from "./features.js";
+import {
+  clangFormatPath,
+  clangFormatStyle,
+  normalizeFormatIndentWidth
+} from "./format-style.js";
 import { BackendMessageReader, BackendMessageWriter } from "./transport.js";
 import {
   applyWorkspaceEdit,
@@ -55,6 +60,8 @@ export interface SessionOptions {
   readonly backend: Backend;
   readonly monaco: MonacoApi;
   readonly profile: CompilerProfile;
+  /** Editor indent width mirrored into the workspace's `.clang-format`. */
+  readonly formatIndentWidth?: number;
   readonly engine?: CompileEngine;
   readonly generation: number;
   /** Parent generation guard; false makes every provider/request stale. */
@@ -96,6 +103,7 @@ export class Session {
   readonly owner: string;
 
   private readonly backend: Backend;
+  private formatIndentWidth: number;
   private readonly monacoApi: MonacoApi;
   private readonly optionsIsCurrent?: () => boolean;
   private readonly onStatus?: (status: SessionStatus) => void;
@@ -118,6 +126,9 @@ export class Session {
     this.generation = options.generation;
     this.id = `ma-${options.generation}`;
     this.owner = `ma:${this.id}`;
+    this.formatIndentWidth = normalizeFormatIndentWidth(
+      options.formatIndentWidth
+    );
 
     const workspaceRoot = `/workspace/ma-${options.generation}`;
     const baseCommand = buildCompileCommand(options.profile, options.engine);
@@ -304,6 +315,7 @@ export class Session {
         );
       }
       await this.connection.sendNotification("initialized", {});
+      await this.syncFormatStyle();
       await this.sendConfiguration();
       this.emitStatus({
         kind: "initialized",
@@ -319,6 +331,33 @@ export class Session {
     } catch (error) {
       await this.closeAfterFailedStart();
       throw error;
+    }
+  }
+
+  /**
+   * Repin clangd's formatting indentation. clangd reads `.clang-format` per
+   * formatting request, so this applies without restarting the session.
+   */
+  async setFormatIndentWidth(width: number): Promise<void> {
+    const normalized = normalizeFormatIndentWidth(width);
+    if (normalized === this.formatIndentWidth) return;
+    this.formatIndentWidth = normalized;
+    await this.syncFormatStyle();
+  }
+
+  private async syncFormatStyle(): Promise<void> {
+    if (!this.backend.writeFile) return;
+    try {
+      await withTimeout(
+        this.backend.writeFile(
+          fileUri(clangFormatPath(this.directory)),
+          clangFormatStyle(this.formatIndentWidth)
+        ),
+        2_000
+      );
+    } catch {
+      // Formatting falls back to clangd's own default; never fail a session
+      // because its style file could not be written.
     }
   }
 

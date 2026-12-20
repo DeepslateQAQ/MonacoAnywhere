@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN" data-app="Hydro">
+  <head>
+    <meta charset="utf-8">
+    <title>P2314 - Hydro Submit</title>
+    <style>
+      body { margin: 0; padding: 24px; background: #303030; color: #ddd; font: 14px sans-serif; }
+      form { max-inline-size: 1000px; margin-inline: auto; }
+      label { display: block; margin-block: 12px 6px; }
+      .textarea-container { position: relative; }
+      .textbox { display: block; box-sizing: border-box; inline-size: 100%; block-size: 200px; resize: vertical; background: #252536; color: #eee; }
+      #upload-row, #submit-row { margin-block-start: 16px; }
+    </style>
+  </head>
+  <body>
+    <script>
+      window.LANGS = { "cc.cc17o2": { display: "C++17(O2)" } };
+      window.UiContext = {
+        ws_prefix: "/",
+        pdoc: { docId: 2314, domainId: "demo", config: { type: "default", langs: ["cc.cc17o2"] } },
+        user: { _id: 77, uname: "hydro-user" }
+      };
+      window.UserContext = { _id: 77, uname: "hydro-user" };
+    </script>
+    <form method="post">
+      <label>语言</label>
+      <select name="lang"><option value="cc.cc17o2" selected>C++17(O2)</option></select>
+      <div name="form_item_code">
+        <label>代码</label>
+        <div class="textarea-container monospace">
+          <textarea name="code" class="textbox monospace" spellcheck="false" style="height: 200px !important;">int main() { return 0; }</textarea>
+        </div>
+      </div>
+      <div id="upload-row"><label>或上传代码文件<input type="file" name="file"></label></div>
+      <div id="submit-row"><button type="submit">提交</button></div>
+    </form>
+  </body>
+</html>

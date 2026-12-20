@@ -10,107 +10,141 @@
         inline-size: 380px;
         max-inline-size: 100%;
         min-block-size: 0;
-        padding: 14px;
-      }
-      .ma-ui [hidden] {
-        display: none !important;
+        padding: 12px 16px;
+        background-color: var(--m3e-sys-color-surface);
       }
       .ma-ui .ma-popup {
         display: grid;
-        gap: 10px;
+        grid-template-columns: minmax(0, 1fr);
       }
-      .ma-ui .ma-popup .ma-card {
-        padding: 12px;
-      }
-      .ma-ui .ma-popup__header {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        align-items: center;
-        gap: 0 8px;
-      }
-      .ma-ui .ma-popup__header > div {
-        display: contents;
-      }
-      .ma-ui .ma-popup__header h1 {
-        grid-column: 1 / -1;
-        margin: 0;
-        font-size: 22px;
-        line-height: 28px;
-      }
-      .ma-ui .ma-popup__state {
-        flex: 0 0 auto;
-        color: var(--m3e-sys-color-on-surface-variant);
-        font-size: 11.5px;
-        font-weight: 600;
-        line-height: 18px;
-      }
-      .ma-ui .ma-popup__status {
-        gap: 8px;
-      }
-      .ma-ui .ma-popup__row {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 14px;
-        font-size: 12.5px;
-        line-height: 18px;
-      }
-      .ma-ui .ma-popup__row > :first-child {
-        flex: 0 0 auto;
-        color: var(--m3e-sys-color-on-surface-variant);
-      }
-      .ma-ui .ma-popup__row > :last-child {
-        min-inline-size: 0;
-        overflow-wrap: anywhere;
-        text-align: end;
-      }
-      .ma-ui .ma-popup__oobe {
-        margin: 0;
-      }
-      .ma-ui .ma-popup__controls {
-        gap: 14px;
-      }
-      .ma-ui .ma-popup__control {
-        display: grid;
-        gap: 6px;
-      }
-      .ma-ui .ma-popup__control-label {
-        color: var(--m3e-sys-color-on-surface-variant);
-        font-size: 11.5px;
-        font-weight: 600;
-        line-height: 16px;
-        letter-spacing: 0.02em;
-      }
-      .ma-ui .ma-backend-group {
-        inline-size: 100%;
-      }
-      .ma-ui .ma-backend-group .m3e-button {
-        inline-size: 100%;
-      }
-      .ma-ui .ma-popup__select {
-        min-inline-size: 0;
-      }
-      .ma-ui .ma-popup__enable {
-        align-self: flex-start;
-      }
-      .ma-ui .ma-popup__actions {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
-      }
-      .ma-ui .ma-popup__actions .m3e-button {
-        inline-size: 100%;
-      }
-      .ma-ui .ma-popup__setup {
-        grid-column: 1 / -1;
-      }
+      .ma-ui .ma-popup__header,
       .ma-ui .ma-popup__footer {
         display: flex;
+        align-items: center;
         justify-content: space-between;
-        gap: 10px;
+        gap: 8px;
+      }
+      .ma-ui .ma-popup__header {
+        margin-block-end: 16px;
+        padding-inline-start: 6px;
+      }
+      .ma-ui #ma-open-options {
+        inline-size: 56px;
+        block-size: 56px;
+        color: var(--m3e-sys-color-primary);
+      }
+      .ma-ui .ma-popup__status {
+        min-block-size: 110px;
+        padding: 16px 20px 18px;
+        border-radius: 24px;
+        background: var(--m3e-sys-color-primary-container);
+        color: var(--m3e-sys-color-on-primary-container);
+      }
+      .ma-ui .ma-popup__status[data-state="setup"] {
+        background: var(--m3e-sys-color-tertiary-container);
+        color: var(--m3e-sys-color-on-tertiary-container);
+      }
+      .ma-ui .ma-popup__status[data-state="enable"] {
+        background: var(--m3e-sys-color-secondary-container);
+        color: var(--m3e-sys-color-on-secondary-container);
+      }
+      .ma-ui .ma-popup__summary {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding-inline: 2px;
+        font-size: 15px;
+        line-height: 20px;
+      }
+      .ma-ui .ma-popup__summary > div {
+        min-inline-size: 0;
+      }
+      .ma-ui #ma-popup-site {
+        overflow: hidden;
+        margin-block-end: 14px;
+        color: inherit;
+        font-size: 24px;
+        line-height: 32px;
+        font-weight: 700;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .ma-ui .ma-popup__badge {
+        display: grid;
+        flex: none;
+        place-items: center;
+        inline-size: 56px;
+        block-size: 56px;
+        margin-block-start: 10px;
+        border-radius: 50%;
+        background: var(--m3e-sys-color-primary);
+        color: var(--m3e-sys-color-on-primary);
+      }
+      .ma-ui .ma-popup__badge:not([data-icon="verified"]) .ma-popup__verified,
+      .ma-ui .ma-popup__badge:not([data-icon="active"]) .ma-popup__active,
+      .ma-ui .ma-popup__badge .m3e-icon:empty {
+        display: none;
+      }
+      .ma-ui .ma-popup__actions {
+        display: flex;
+        gap: 8px;
+        margin-block-start: 18px;
+      }
+      .ma-ui .ma-popup__actions .m3e-button {
+        flex: 1 1 0;
+        min-inline-size: 0;
+        padding: 8px;
+        line-height: 20px;
+      }
+      .ma-ui .ma-popup__actions .m3e-button,
+      .ma-ui #ma-open-fixture {
+        min-block-size: 56px;
+        gap: 8px;
+        font-size: 16px;
+      }
+      .ma-ui .ma-popup svg {
+        flex: none;
+        inline-size: 24px;
+        block-size: 24px;
+      }
+      .ma-ui .ma-popup__controls {
+        margin-block-start: 20px;
+      }
+      .ma-ui .ma-popup__control-label {
+        display: block;
+        margin: 0 6px 14px;
+        font-size: 15px;
+        line-height: 24px;
+        font-weight: 700;
+      }
+      .ma-ui .ma-popup__select {
+        margin-block-start: 28px;
+      }
+      .ma-ui .ma-popup__select .ma-field__label {
+        inset-inline-start: 48px;
+      }
+      .ma-ui .ma-popup__select .m3e-icon {
         color: var(--m3e-sys-color-on-surface-variant);
-        font-size: 10.5px;
-        line-height: 14px;
+      }
+      .ma-ui #ma-open-fixture {
+        margin-block-start: 20px;
+      }
+      .ma-ui .ma-popup__footer {
+        margin: 10px 6px 0;
+        font-size: 12px;
+        line-height: 18px;
+        overflow-wrap: anywhere;
+      }
+      .ma-ui .ma-popup__status:has(.ma-popup__actions:not([hidden])) ~ .ma-popup__footer {
+        margin-block-end: 8px;
+      }
+      .ma-ui #ma-popup-id {
+        white-space: nowrap;
+      }
+      .ma-ui #ma-popup-error {
+        margin-block-end: 8px;
+        overflow-wrap: anywhere;
       }
       .ma-ui .ma-loading-slot {
         display: flex;
@@ -125,52 +159,86 @@
   <body class="ma-ui ma-popup-page">
     <main class="ma-popup">
       <header class="ma-popup__header">
-        <div>
-          <h1 data-i18n="common.appName"></h1>
-          <p class="ma-eyebrow" id="ma-popup-build"></p>
-        </div>
-        <span id="ma-popup-state" class="ma-popup__state" role="status"></span>
+        <h1 class="ma-brand" data-i18n="common.appName"></h1>
+        <button
+          id="ma-open-options"
+          class="m3e-icon-button m3e-icon-button--size-m"
+          type="button"
+          data-i18n-aria-label="popup.openOptions"
+          data-i18n-title="popup.openOptions"
+        >
+          <span class="m3e-icon" aria-hidden="true">settings</span>
+        </button>
       </header>
 
+      <div id="ma-popup-loading" class="ma-loading-slot"></div>
+      <div id="ma-popup-error" class="ma-status" role="status" hidden></div>
+
       <section
-        class="ma-card m3e-card m3e-card--outlined ma-popup__status"
+        id="ma-popup-status"
+        class="ma-popup__status"
+        hidden
         data-i18n-aria-label="popup.statusAria"
       >
-        <div class="ma-popup__row">
-          <span data-i18n="popup.site.label"></span>
-          <span id="ma-popup-site"></span>
+        <div class="ma-popup__summary" role="status">
+          <div>
+            <span id="ma-popup-state" class="ma-visually-hidden"></span>
+            <span class="ma-visually-hidden" data-i18n="popup.site.label"></span>
+            <h2 id="ma-popup-site"></h2>
+            <p id="ma-popup-oobe"></p>
+            <p id="ma-popup-services"></p>
+          </div>
+          <span id="ma-popup-badge" class="ma-popup__badge" aria-hidden="true">
+            <svg class="ma-popup__verified" viewBox="0 0 24 24" fill="currentColor">
+              <path fill-rule="evenodd" d="m12 1 3 2.1 3.7-.1 1 3.6 3 2.1-1.2 3.4 1.2 3.5-3 2.1-1 3.4-3.7-.2-3 2.1-3-2.1-3.7.2-1-3.4-3-2.1 1.2-3.5-1.2-3.4 3-2.1 1-3.6 3.7.1Zm-1.5 14.9 7-7-1.4-1.4-5.6 5.6-2.6-2.6-1.4 1.4Z" />
+            </svg>
+            <svg class="ma-popup__active" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="12" cy="12" r="1" />
+              <path d="M8 9a5 5 0 0 0 0 6m8-6a5 5 0 0 1 0 6M5 6a9 9 0 0 0 0 12M19 6a9 9 0 0 1 0 12" />
+            </svg>
+            <span id="ma-popup-service-icon" class="m3e-icon"></span>
+          </span>
         </div>
-        <div class="ma-popup__row">
-          <span data-i18n="popup.services.label"></span>
-          <span id="ma-popup-services"></span>
+        <div class="ma-popup__actions" id="ma-site-actions" hidden>
+          <button
+            id="ma-open-setup"
+            class="m3e-button m3e-button--size-m ma-popup__setup"
+            type="button"
+            hidden
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 12h15m-7-7 7 7-7 7" />
+            </svg>
+            <span data-i18n="popup.continueSetup"></span>
+          </button>
+          <button
+            id="ma-enable-site"
+            class="m3e-button m3e-button--size-m ma-popup__enable"
+            type="button"
+            aria-describedby="ma-popup-site"
+            hidden
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+              <path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 5h2v4h4v2h-4v4h-2v-4H7v-2h4Z" />
+            </svg>
+            <span data-i18n="popup.enableSite"></span>
+          </button>
         </div>
-        <div class="ma-popup__row">
-          <span data-i18n="popup.backend.label"></span>
-          <span id="ma-popup-backend"></span>
-        </div>
-        <p id="ma-popup-oobe" class="ma-note ma-popup__oobe"></p>
-        <button
-          id="ma-enable-site"
-          class="m3e-button m3e-button--outlined m3e-button--size-s ma-popup__enable"
-          type="button"
-          hidden
-        ></button>
       </section>
 
-      <div id="ma-popup-loading" class="ma-loading-slot"></div>
-
-      <section class="ma-card m3e-card m3e-card--outlined ma-popup__controls">
+      <section class="ma-popup__controls" id="ma-popup-controls" hidden>
         <div class="ma-popup__control">
           <span
             id="ma-backend-label"
             class="ma-popup__control-label"
-            data-i18n="popup.backend.choose"
           ></span>
+          <span id="ma-popup-backend" hidden></span>
           <div
             id="ma-backend-segmented"
-            class="m3e-button-group m3e-button-group--connected m3e-button-group--size-m ma-backend-group"
+            class="m3e-button-group m3e-button-group--connected m3e-button-group--size-m ma-segments ma-backend-group"
             role="radiogroup"
             aria-labelledby="ma-backend-label"
+            aria-describedby="ma-popup-backend"
           >
             <button
               class="m3e-button m3e-button--tonal m3e-button--size-m m3e-button-group__item"
@@ -179,6 +247,7 @@
               aria-checked="false"
               data-backend="wasm"
             >
+              <span class="m3e-icon" aria-hidden="true">check</span>
               WASM
             </button>
             <button
@@ -188,6 +257,7 @@
               aria-checked="false"
               data-backend="native"
             >
+              <span class="m3e-icon" aria-hidden="true">check</span>
               <span data-i18n="popup.backend.nativeShort"></span>
             </button>
             <button
@@ -198,53 +268,43 @@
               data-backend="site"
               hidden
             >
+              <span class="m3e-icon" aria-hidden="true">check</span>
               <span data-i18n="popup.backend.siteShort"></span>
             </button>
           </div>
         </div>
         <label
-          class="m3e-text-field m3e-text-field--outlined m3e-text-field--label-above ma-popup__select"
+          class="ma-field ma-popup__select"
           for="ma-popup-theme"
         >
-          <span
-            class="m3e-text-field__label"
-            data-i18n="popup.theme.label"
-          ></span>
-          <span class="m3e-text-field__container">
-            <select id="ma-popup-theme" class="m3e-text-field__input"></select>
-            <span class="m3e-text-field__outline"></span>
-          </span>
+          <svg class="m3e-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M12 2.5a9.5 9.5 0 0 0 0 19 1.8 1.8 0 0 0 1.5-2.8c-1.3-1.8-.4-3.2 1.5-3.2h1.5c3.4 0 5-2.4 5-5 0-4.2-4.5-8-9.5-8Z" />
+            <g fill="currentColor" stroke="none">
+              <circle cx="6.5" cy="11" r="1.4" /><circle cx="9.4" cy="7" r="1.4" />
+              <circle cx="14.5" cy="7" r="1.4" /><circle cx="17.5" cy="11" r="1.4" />
+            </g>
+          </svg>
+          <span class="ma-field__label" data-i18n="popup.theme.label"></span>
+          <select id="ma-popup-theme"></select>
         </label>
       </section>
 
-      <div class="ma-popup__actions">
-        <button
-          id="ma-open-fixture"
-          class="m3e-button m3e-button--size-m"
-          type="button"
-          data-i18n="popup.openFixture"
-        ></button>
-        <button
-          id="ma-open-options"
-          class="m3e-button m3e-button--outlined m3e-button--size-m"
-          type="button"
-          data-i18n="popup.openOptions"
-        ></button>
-        <button
-          id="ma-open-setup"
-          class="m3e-button m3e-button--text m3e-button--size-m ma-popup__setup"
-          type="button"
-          data-i18n="popup.continueSetup"
-          hidden
-        ></button>
-      </div>
+      <button
+        id="ma-open-fixture"
+        class="m3e-button m3e-button--size-m"
+        type="button"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+          <path d="M11 3H4a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-7M14 3h7v7M21 3 9 15" />
+        </svg>
+        <span data-i18n="popup.openFixture"></span>
+      </button>
 
-      <footer class="ma-popup__footer">
+      <footer class="ma-popup__footer" id="ma-popup-footer" hidden>
         <span id="ma-popup-registrations"></span>
-        <code id="ma-popup-id"></code>
+        <span id="ma-popup-build"></span>
+        <span id="ma-popup-id"></span>
       </footer>
-
-      <div id="ma-popup-error" class="ma-status" role="status" hidden></div>
     </main>
 
     <script type="module" src="popup.js"></script>

@@ -145,6 +145,7 @@ describe("stored settings normalization", () => {
         theme: "neon",
         locale: "fr-CA",
         hiddenPauseMs: -5,
+        draftSaveDelayMs: 99_999,
         clangdPath: 42,
         queryDriverAllowlist: [" -I/a ", "-I/a", 2, "", "  "],
         extraIncludeDirs: "not-an-array",
@@ -166,6 +167,7 @@ describe("stored settings normalization", () => {
       theme: "system",
       locale: "auto",
       hiddenPauseMs: 30_000,
+      draftSaveDelayMs: 1_000,
       queryDriverAllowlist: ["-I/a"],
       extraIncludeDirs: [],
       editorFontFamily: "monospace",
@@ -180,6 +182,21 @@ describe("stored settings normalization", () => {
         editorFontFamily: '"IBM Plex Mono", Consolas, monospace'
       }).editorFontFamily
     ).toBe("monospace");
+  });
+
+  it("keeps an in-range auto-save delay and ignores out-of-range patches", async () => {
+    expect(normalizeSettings({ draftSaveDelayMs: 2_500 }).draftSaveDelayMs).toBe(
+      2_500
+    );
+    expect(normalizeSettings({ draftSaveDelayMs: 0 }).draftSaveDelayMs).toBe(0);
+    const settings = await updateSettings({ draftSaveDelayMs: 2_500 });
+    expect(settings.draftSaveDelayMs).toBe(2_500);
+    expect((await updateSettings({ draftSaveDelayMs: -1 })).draftSaveDelayMs).toBe(
+      2_500
+    );
+    expect(
+      (await updateSettings({ draftSaveDelayMs: 10_001 })).draftSaveDelayMs
+    ).toBe(2_500);
   });
 
   it("normalizes null and non-object storage without throwing", () => {

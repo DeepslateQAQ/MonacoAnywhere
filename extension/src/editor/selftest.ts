@@ -47,9 +47,11 @@ export interface SelfTestPanelOptions {
   readonly getTabSize: () => number;
 }
 
-const PANEL_SITE: SiteId = "atcoder";
+/** Sites whose self-test the content script can serve. */
+const PANEL_SITES: readonly SiteId[] = ["atcoder", "hydro"];
 const SELFTEST_MODEL_ROOT = "inmemory://monacoanywhere/selftest/";
 const WATCHDOG_MS = 75_000;
+const COLLAPSE_DURATION_MS = 180;
 const TEXT_ENCODER = new TextEncoder();
 
 const VERDICT_LABELS: Readonly<Record<SelfTestVerdict, MessageKey>> = {
@@ -68,10 +70,12 @@ const FAILURE_MESSAGES: Readonly<Record<SiteSelfTestFailure, MessageKey>> = {
   timeout: "selftest.error.timeout",
   network: "selftest.error.network",
   busy: "selftest.error.busy",
+  "no-source": "selftest.error.noSource",
   "no-contest": "selftest.error.noContest",
   "no-language": "selftest.error.noLanguage",
   "no-token": "selftest.error.noToken",
-  "too-large": "selftest.error.tooLarge"
+  "too-large": "selftest.error.tooLarge",
+  unsupported: "selftest.error.unsupported"
 };
 
 function verdictKind(verdict: SelfTestVerdict): "success" | "info" | "error" {
@@ -82,6 +86,7 @@ function verdictKind(verdict: SelfTestVerdict): "success" | "info" | "error" {
 
 interface PanelNodes {
   readonly run: HTMLButtonElement;
+  readonly batch: HTMLButtonElement;
   readonly clear: HTMLButtonElement;
   readonly collapse: HTMLButtonElement;
   readonly fab: HTMLButtonElement;
@@ -91,7 +96,6 @@ interface PanelNodes {
   readonly sampleStart: HTMLButtonElement;
   readonly sampleEnd: HTMLButtonElement;
   readonly status: HTMLParagraphElement;
-  readonly error: HTMLPreElement;
   readonly inputLabel: HTMLSpanElement;
   readonly expectedLabel: HTMLSpanElement;
   readonly outputLabel: HTMLSpanElement;
@@ -148,9 +152,13 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
   private theme: "light" | "dark" | null = null;
   private active = false;
   private collapsed = false;
+  private collapseFrame = 0;
+  private expandedHeight = 196;
   private running = false;
   private runningId = 0;
   private sequence = 0;
+  private batch: { index: number; readonly total: number } | null = null;
+  private readonly sampleVerdicts = new Map<number, SelfTestVerdict>();
   private decorations: {
     readonly expected: monaco.editor.IEditorDecorationsCollection;
     readonly output: monaco.editor.IEditorDecorationsCollection;
@@ -168,10 +176,13 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
 
   setSite(site: SiteId | null): void {
     if (this.disposed) return;
-    this.active = site === PANEL_SITE;
+    this.active = site !== null && PANEL_SITES.includes(site);
     if (this.active && !this.nodes) {
       this.build();
     }
+    this.cancelCollapseAnimation();
+    this.options.root.style.removeProperty("flex-basis");
+    this.options.root.style.removeProperty("block-size");
     this.options.root.hidden = !this.active;
     this.applyCollapsed();
     if (this.active) {
@@ -184,6 +195,20 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
 
   setSamples(samples: readonly SiteSelfTestSample[]): void {
     if (this.disposed) return;
+    // A repeated message for the same statement must not disturb a live batch;
+    // a different statement invalidates both the batch and its verdict colours.
+    if (
+      this.samples.length === samples.length &&
+      this.samples.every(
+        (sample, index) =>
+          sample.input === samples[index]?.input &&
+          sample.output === samples[index]?.output
+      )
+    ) {
+      return;
+    }
+    this.cancelBatch();
+    this.sampleVerdicts.clear();
     this.samples = samples;
     this.renderSamples();
   }
@@ -214,6 +239,7 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     nodes.outputLabel.textContent = t("selftest.output");
     this.labelAction(nodes.run, this.running ? "selftest.running" : "selftest.run");
     this.labelAction(nodes.clear, "selftest.clear");
+    this.updateBatchLabel();
     this.labelAction(nodes.collapse, "selftest.collapse");
     this.labelAction(nodes.fab, "selftest.expand");
     this.labelAction(nodes.sampleStart, "selftest.scrollBack");
@@ -254,6 +280,7 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     if (this.disposed) return;
     this.disposed = true;
     this.clearWatchdog();
+    this.cancelCollapseAnimation();
     this.observer?.disconnect();
     this.observer = null;
     if (this.frameRequest !== 0) {
@@ -293,14 +320,80 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
 
   private setCollapsed(collapsed: boolean): void {
     if (this.disposed || this.collapsed === collapsed) return;
+    // Start from whatever is on screen right now: toggling mid-transition must
+    // continue from the live height instead of jumping to an endpoint.
+    const fromPx = this.liveHeight();
     this.collapsed = collapsed;
+    if (!collapsed && this.nodes) {
+      // The floating button must not sit over the panel while it grows back.
+      this.nodes.fabHost.hidden = true;
+    }
+    this.animateCollapse(fromPx, collapsed ? 0 : this.expandedHeight);
+  }
+
+  private liveHeight(): number {
+    const root = this.options.root;
+    if (root.hidden) return 0;
+    return Math.max(0, Math.round(root.getBoundingClientRect().height));
+  }
+
+  /**
+   * Animate the panel height while reporting every step, so the page spacer
+   * and the iframe resize in the same rhythm instead of snapping.
+   */
+  private animateCollapse(fromPx: number, toPx: number): void {
+    const root = this.options.root;
+    this.cancelCollapseAnimation();
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    if (reducedMotion || fromPx === toPx) {
+      this.finishCollapse(toPx);
+      return;
+    }
+    const started = performance.now();
+    const step = (now: number): void => {
+      const progress = Math.min(1, (now - started) / COLLAPSE_DURATION_MS);
+      const eased = 1 - (1 - progress) ** 3;
+      const height = Math.round(fromPx + (toPx - fromPx) * eased);
+      root.style.setProperty("flex-basis", `${height}px`);
+      root.style.setProperty("block-size", `${height}px`);
+      this.postHeight(height);
+      if (progress < 1) {
+        this.collapseFrame = requestAnimationFrame(step);
+        return;
+      }
+      this.collapseFrame = 0;
+      this.finishCollapse(toPx);
+    };
+    this.collapseFrame = requestAnimationFrame(step);
+  }
+
+  private finishCollapse(heightPx: number): void {
+    const root = this.options.root;
+    root.style.removeProperty("flex-basis");
+    root.style.removeProperty("block-size");
     this.applyCollapsed();
-    if (!collapsed) {
+    this.postHeight(heightPx);
+    if (!this.collapsed) {
       this.editors?.input.layout();
       this.editors?.expected.layout();
       this.editors?.output.layout();
     }
-    this.scheduleHeightReport();
+  }
+
+  private cancelCollapseAnimation(): void {
+    if (this.collapseFrame === 0) return;
+    cancelAnimationFrame(this.collapseFrame);
+    this.collapseFrame = 0;
+  }
+
+  private postHeight(heightPx: number): void {
+    this.options.post({
+      __ma: 1,
+      type: "ma/selftest-resize",
+      height: Math.max(0, Math.round(heightPx))
+    });
   }
 
   /**
@@ -331,6 +424,12 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
       "data-selftest-action": "clear",
       onclick: () => this.clear()
     }, [icon("restart_alt")]);
+    const batch = el("button", {
+      type: "button",
+      class: "m3e-icon-button m3e-icon-button--size-xs",
+      "data-selftest-action": "batch",
+      onclick: () => this.startBatch()
+    }, [icon("fast_forward")]);
     const sampleTrack = el("div", {
       class: "ma-selftest-samples-track",
       onscroll: () => this.updateSampleOverflow()
@@ -368,6 +467,7 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
 
     const toolbar = el("div", { class: "ma-selftest-toolbar" }, [
       run,
+      batch,
       clear,
       samples,
       status,
@@ -377,11 +477,6 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     const input = this.buildCell(grid, "input", t("selftest.input"));
     const expected = this.buildCell(grid, "expected", t("selftest.expected"));
     const output = this.buildCell(grid, "output", t("selftest.output"));
-    const error = el("pre", {
-      id: "ma-selftest-error",
-      class: "ma-selftest-error",
-      "aria-live": "polite"
-    });
     // The collapsed panel occupies no space, so reopening needs a control that
     // lives outside it: a FAB over the code editor. M3E classes and the icon
     // font only resolve inside a `.ma-ui` root, so the button gets its own.
@@ -394,11 +489,12 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     const fabHost = el("div", { class: "ma-ui ma-selftest-fab", hidden: true }, [
       fab
     ]);
-    this.options.root.replaceChildren(toolbar, grid, error);
+    this.options.root.replaceChildren(toolbar, grid);
     document.body.append(fabHost);
 
     const nodes: PanelNodes = {
       run,
+      batch,
       clear,
       collapse,
       fab,
@@ -408,7 +504,6 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
       sampleStart,
       sampleEnd,
       status,
-      error,
       inputLabel: input.label,
       expectedLabel: expected.label,
       outputLabel: output.label,
@@ -489,10 +584,14 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     const buttons = this.samples.map((sample, position) => {
       const index = position + 1;
       const fill = t("selftest.fillSample", { index });
+      const verdict = this.sampleVerdicts.get(index);
+      const active = this.batch !== null && this.batch.index + 1 === index;
       return el("button", {
         type: "button",
         class: "m3e-button m3e-button--text m3e-button--size-xs",
         "data-sample-index": String(index),
+        "data-verdict": verdict,
+        "data-active": active ? "true" : undefined,
         "aria-label": fill,
         title: fill,
         disabled: this.running,
@@ -535,9 +634,92 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     this.updateSampleOverflow();
   }
 
+  /** Test every sample in order, stopping at the first non-AC verdict. */
+  private startBatch(): void {
+    if (this.disposed || !this.active || this.running || this.runningId !== 0) {
+      return;
+    }
+    if (this.samples.length === 0) return;
+    this.sampleVerdicts.clear();
+    this.batch = { index: 0, total: this.samples.length };
+    this.renderSamples();
+    this.runBatchStep();
+  }
+
+  private runBatchStep(): void {
+    const batch = this.batch;
+    const editors = this.editors;
+    if (!batch || !editors) return;
+    const sample = this.samples[batch.index];
+    if (!sample) {
+      this.finishBatch();
+      return;
+    }
+    editors.inputModel.setValue(sample.input);
+    editors.expectedModel.setValue(sample.output);
+    editors.outputModel.setValue("");
+    this.clearStatus();
+    this.updateBatchLabel();
+    this.renderSamples();
+    this.startRun();
+  }
+
+  private recordSampleVerdict(verdict: SelfTestVerdict): void {
+    const batch = this.batch;
+    if (!batch) return;
+    if (this.samples[batch.index] === undefined) {
+      this.finishBatch();
+      return;
+    }
+    this.sampleVerdicts.set(batch.index + 1, verdict);
+    this.renderSamples();
+    if (verdict !== "accepted") {
+      // The first anomaly stays on screen: its input, expected and output.
+      this.finishBatch();
+      return;
+    }
+    batch.index += 1;
+    if (batch.index >= batch.total) {
+      this.finishBatch();
+      return;
+    }
+    // Let the chip paint before the next request starts.
+    window.setTimeout(() => {
+      if (this.batch === batch) {
+        this.runBatchStep();
+      }
+    }, 0);
+  }
+
+  private finishBatch(): void {
+    this.batch = null;
+    this.updateBatchLabel();
+    this.renderSamples();
+  }
+
+  private cancelBatch(): void {
+    if (!this.batch) return;
+    this.finishBatch();
+  }
+
+  private updateBatchLabel(): void {
+    const nodes = this.nodes;
+    if (!nodes) return;
+    const batch = this.batch;
+    const label = batch
+      ? t("selftest.batchRunning", {
+          index: Math.min(batch.index + 1, batch.total),
+          total: batch.total
+        })
+      : t("selftest.batch");
+    nodes.batch.setAttribute("aria-label", label);
+    nodes.batch.title = label;
+  }
+
   private fillSample(sample: SiteSelfTestSample): void {
     const editors = this.editors;
     if (!editors || this.running) return;
+    this.cancelBatch();
     editors.inputModel.setValue(sample.input);
     editors.expectedModel.setValue(sample.output);
     editors.outputModel.setValue("");
@@ -547,6 +729,7 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
   private clear(): void {
     const editors = this.editors;
     if (!editors || this.running) return;
+    this.cancelBatch();
     editors.inputModel.setValue("");
     editors.expectedModel.setValue("");
     editors.outputModel.setValue("");
@@ -559,11 +742,16 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     nodes.status.textContent = "";
     delete nodes.status.dataset.verdict;
     delete nodes.status.dataset.kind;
-    nodes.error.textContent = "";
     this.clearMismatches();
   }
 
   private run(): void {
+    this.cancelBatch();
+    this.startRun();
+  }
+
+  /** Post one custom-test request for whatever the editors currently hold. */
+  private startRun(): void {
     const editors = this.editors;
     const nodes = this.nodes;
     if (!editors || !nodes || this.running || this.runningId !== 0) return;
@@ -607,6 +795,7 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     nodes.run.disabled = running;
     this.labelAction(nodes.run, running ? "selftest.running" : "selftest.run");
     nodes.clear.disabled = running;
+    nodes.batch.disabled = running;
     for (const button of nodes.samples.querySelectorAll("button")) {
       button.disabled = running;
     }
@@ -625,7 +814,7 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     nodes.status.textContent = [t(VERDICT_LABELS[verdict]), ...stats].join(" · ");
     nodes.status.dataset.verdict = verdict;
     nodes.status.dataset.kind = verdictKind(verdict);
-    nodes.error.textContent = this.errorLines(result, verdict).join("\n");
+    this.recordSampleVerdict(verdict);
     this.markMismatches(verdict === "wrong-answer" ? expected : "", result.stdout);
   }
 
@@ -661,48 +850,43 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
   }
 
   /**
-   * A compile error has no program output, so the compiler log takes that pane:
-   * it is multi-line and scrollable, which is where a log belongs.
+   * Everything a run has to say goes into the program-output pane: the program
+   * output itself, a compiler log when there is no output, runtime diagnostics,
+   * and the truncation note. One pane, one place to look.
    */
   private outputText(
     result: SiteSelfTestResult,
     verdict: SelfTestVerdict
   ): string {
-    if (verdict !== "compile-error") {
-      return result.stdout;
+    if (verdict === "compile-error") {
+      return result.stderr.length > 0
+        ? result.stderr
+        : t("selftest.verdict.compileError");
     }
-    return result.stderr.length > 0
-      ? result.stderr
-      : t("selftest.verdict.compileError");
-  }
-
-  /**
-   * The strip is the fallback channel: runtime diagnostics, the truncation
-   * note, and request failures. It stays hidden while it has nothing to say.
-   */
-  private errorLines(
-    result: SiteSelfTestResult,
-    verdict: SelfTestVerdict
-  ): string[] {
     const lines: string[] = [];
-    if (verdict !== "compile-error" && result.stderr.length > 0) {
-      lines.push(result.stderr);
+    if (result.stdout.length > 0) {
+      lines.push(result.stdout.replace(/\n+$/u, ""));
+    }
+    if (result.stderr.length > 0) {
+      lines.push(result.stderr.replace(/\n+$/u, ""));
     }
     if (result.truncated) {
       lines.push(t("selftest.verdict.truncated"));
     }
-    return lines;
+    return lines.join("\n");
   }
 
   private showFailure(failure: SiteSelfTestFailure, detail?: string): void {
     const nodes = this.nodes;
-    if (!nodes) return;
+    const editors = this.editors;
+    if (!nodes || !editors) return;
+    this.cancelBatch();
     this.clearMismatches();
     nodes.status.textContent = t("selftest.status.failed");
     nodes.status.dataset.verdict = "failed";
     nodes.status.dataset.kind = "error";
     const template = FAILURE_MESSAGES[failure];
-    nodes.error.textContent = t(template, { detail: detail ?? "" });
+    editors.outputModel.setValue(t(template, { detail: detail ?? "" }));
   }
 
   private clearWatchdog(): void {
@@ -716,10 +900,20 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     if (this.disposed || this.frameRequest !== 0) return;
     this.frameRequest = requestAnimationFrame(() => {
       this.frameRequest = 0;
-      const collapsed = this.options.root.hidden || this.collapsed;
-      const height = collapsed
+      const root = this.options.root;
+      const height = root.hidden
         ? 0
-        : Math.round(this.options.root.getBoundingClientRect().height);
+        : Math.round(root.getBoundingClientRect().height);
+      // Remember the resting expanded height for the next opening animation,
+      // but never sample it mid-transition.
+      if (
+        this.collapseFrame === 0 &&
+        !root.hidden &&
+        root.dataset.collapsed !== "true" &&
+        height > 0
+      ) {
+        this.expandedHeight = height;
+      }
       this.options.post({ __ma: 1, type: "ma/selftest-resize", height });
     });
   }

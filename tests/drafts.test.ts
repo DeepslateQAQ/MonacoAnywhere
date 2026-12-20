@@ -147,6 +147,36 @@ describe("debounced autosave", () => {
     expect((await store.get(session.key))?.revision).toBe(2);
     expect(session.hasPending()).toBe(false);
   });
+
+  it("honours a changed delay and reports when a write starts", async () => {
+    vi.useFakeTimers();
+    const clock = { t: 1_000 };
+    const store = createMemoryDraftStore();
+    const session = await open(store, clock, "tab-delay", { debounceMs: 500 });
+    const events: string[] = [];
+    session.subscribe((event) => events.push(event.type));
+
+    session.setDebounceMs(2_000);
+    session.scheduleSave({ code: "slow", languageOptionId: "cpp17" });
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(await store.get(session.key)).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await store.get(session.key))?.code).toBe("slow");
+    expect(events).toContain("saving");
+    expect(events.indexOf("saving")).toBeLessThan(events.indexOf("saved"));
+
+    // Re-arming an already pending save uses the new delay.
+    clock.t = 2_000;
+    session.setDebounceMs(100);
+    session.scheduleSave({ code: "fast" });
+    await vi.advanceTimersByTimeAsync(100);
+    expect((await store.get(session.key))?.code).toBe("fast");
+    expect(() => session.setDebounceMs(-1)).toThrow(RangeError);
+
+    const idleSaving = events.length;
+    await session.flush();
+    expect(events.slice(idleSaving)).not.toContain("saving");
+  });
 });
 
 describe("cross-tab conflicts", () => {

@@ -26,12 +26,19 @@ interface BackendFile {
   text: string | null;
 }
 
+interface BackendWriteFile {
+  type: "ma/backend-write-file-result";
+  id: number;
+  ok: boolean;
+}
+
 type BackendReply =
   | BackendReady
   | BackendError
   | BackendMessage
   | BackendClosed
-  | BackendFile;
+  | BackendFile
+  | BackendWriteFile;
 
 /** Opens one backend session through the service worker and offscreen host. */
 export async function openPortBackend(
@@ -48,6 +55,7 @@ export async function openPortBackend(
     number,
     (text: string | null) => void
   >();
+  const pendingWrites = new Map<number, (ok: boolean) => void>();
   let nextFileId = 1;
   let disposed = false;
   let readySettled = false;
@@ -66,6 +74,8 @@ export async function openPortBackend(
     settleReady(new Error(reason));
     for (const resolve of pendingFiles.values()) resolve(null);
     pendingFiles.clear();
+    for (const resolve of pendingWrites.values()) resolve(false);
+    pendingWrites.clear();
     for (const listener of closeListeners) listener(reason);
     try {
       port.disconnect();
@@ -87,6 +97,14 @@ export async function openPortBackend(
       case "ma/backend-message":
         for (const listener of messageListeners) listener(reply.message);
         break;
+      case "ma/backend-write-file-result": {
+        const resolve = pendingWrites.get(reply.id);
+        if (resolve) {
+          pendingWrites.delete(reply.id);
+          resolve(reply.ok === true);
+        }
+        break;
+      }
       case "ma/backend-file": {
         const resolve = pendingFiles.get(reply.id);
         if (resolve) {
@@ -130,6 +148,14 @@ export async function openPortBackend(
       const result = Promise.withResolvers<string | null>();
       pendingFiles.set(id, result.resolve);
       port.postMessage({ type: "ma/session-read-file", id, uri });
+      return result.promise;
+    },
+    writeFile(uri, text) {
+      if (disposed) return Promise.resolve(false);
+      const id = nextFileId++;
+      const result = Promise.withResolvers<boolean>();
+      pendingWrites.set(id, result.resolve);
+      port.postMessage({ type: "ma/session-write-file", id, uri, text });
       return result.promise;
     },
     async dispose() {

@@ -9,6 +9,11 @@ import {
   atCoderStableOptionId
 } from "../extension/src/sites/atcoder";
 import { extractAtCoderSamples } from "../extension/src/sites/atcoder-samples";
+import { extractHydroSamples } from "../extension/src/sites/hydro-samples";
+import {
+  hideHydroPretestPane,
+  isHydroPretestPanelOpen
+} from "../extension/src/content/hydro-pretest-pane";
 import {
   createCodeforcesBridge,
   codeforcesAccountScope,
@@ -18,6 +23,7 @@ import {
 import {
   createHydroBridge,
   detectHydroSiteRemote,
+  hydroPretestTarget,
   hydroAccountScope,
   hydroOriginKey,
   hydroPostSubmitUrl,
@@ -115,7 +121,31 @@ class FakeElement {
   readonly ownerDocument: FakeDocument;
   parentElement: FakeElement | null = null;
   childNodes: FakeNode[] = [];
-  style = { display: "", visibility: "" };
+  style = {
+    display: "",
+    visibility: "",
+    priorities: new Map<string, string>(),
+    setProperty(this: Record<string, unknown> & { priorities: Map<string, string> },
+      name: string, value: string, priority = ""): void {
+      this[name] = value;
+      this.priorities.set(name, priority);
+    },
+    getPropertyValue(this: Record<string, unknown>, name: string): string {
+      return (this[name] as string | undefined) ?? "";
+    },
+    getPropertyPriority(this: Record<string, unknown> & { priorities: Map<string, string> },
+      name: string): string {
+      return this.priorities.get(name) ?? "";
+    },
+    removeProperty(this: Record<string, unknown> & { priorities: Map<string, string> },
+      name: string): string {
+      const previous = (this[name] as string | undefined) ?? "";
+      this[name] = "";
+      this.priorities.delete(name);
+      return previous;
+    }
+  };
+  onclick: ((event?: unknown) => void) | null = null;
   dataset: Record<string, string> = {};
   _value: string | undefined;
   _checked: boolean | undefined;
@@ -136,10 +166,20 @@ class FakeElement {
     }
   }
 
+  click(): void {
+    this.onclick?.();
+  }
+
   get children(): FakeElement[] {
     return this.childNodes.filter(
       (node): node is FakeElement => node instanceof FakeElement
     );
+  }
+
+  get nextElementSibling(): FakeElement | null {
+    const siblings = this.parentElement?.children ?? [];
+    const index = siblings.indexOf(this);
+    return index >= 0 ? (siblings[index + 1] ?? null) : null;
   }
 
   get textContent(): string {
@@ -1689,6 +1729,10 @@ describe("Hydro adapter", () => {
 
   it("reads the online IDE language select without a name attribute", () => {
     const { bridge, doc } = setupMonaco();
+    // A real IDE page has no submit form, so drop that variant from the fixture.
+    for (const element of doc.querySelectorAll('select[name="lang"]')) {
+      element.remove();
+    }
     const [slot] = bridge.locateEditors();
     if (!slot) throw new Error("Monaco slot not located");
     const select = doc.querySelector("select.select");
@@ -1706,6 +1750,16 @@ describe("Hydro adapter", () => {
     expect(
       profiles.profiles.every((profile) => profile.standard === "c++14")
     ).toBe(true);
+    bridge.destroy();
+  });
+
+  it("prefers the hidden submit form language over the toolbar widget", () => {
+    // The submit template hides its own select and renders a picker whose raw
+    // value is not a language id; the form's value is what a run must send.
+    const { bridge } = setupMonaco();
+    const [slot] = bridge.locateEditors();
+    if (!slot) throw new Error("Monaco slot not located");
+    expect(bridge.readLanguageOption(slot)).toBe("cc.cc14o2");
     bridge.destroy();
   });
 
@@ -1792,6 +1846,206 @@ describe("Hydro adapter", () => {
       SiteBridgeError
     );
     bridge.destroy();
+  });
+});
+
+describe("Hydro pretest pane hiding", () => {
+  interface Scratchpad {
+    readonly doc: FakeDocument;
+    readonly button: FakeElement;
+    clicks(): number;
+  }
+
+  function scratchpad(options: { open: boolean; display?: string }): Scratchpad {
+    const doc = new FakeDocument();
+    const html = doc.createElement("html");
+    doc.documentElement = html;
+    const body = doc.createElement("body");
+    html.appendChild(body);
+    const runButton = doc.createElement("button");
+    runButton.setAttribute("class", "scratchpad__toolbar__button");
+    runButton.setAttribute("data-global-hotkey", "f9");
+    body.appendChild(runButton);
+    const button = doc.createElement("button");
+    button.setAttribute("class", "scratchpad__toolbar__button");
+    button.setAttribute("data-global-hotkey", "alt+p");
+    if (options.open) {
+      button.setAttribute("class", "scratchpad__toolbar__button activated");
+      const panel = doc.createElement("div");
+      panel.setAttribute("class", "split-view-view");
+      const input = doc.createElement("textarea");
+      input.setAttribute("class", "scratchpad__data-input");
+      panel.appendChild(input);
+      body.appendChild(panel);
+    }
+    if (options.display !== undefined) button.style.setProperty("display", options.display);
+    let clicks = 0;
+    button.onclick = () => {
+      clicks += 1;
+      button.setAttribute("class", "scratchpad__toolbar__button");
+      // Hydro unmounts the pretest view; the toolbar stays put.
+      for (const node of [...body.children]) {
+        if (node.hasAttribute("class") && node.className.includes("split-view-view")) {
+          node.remove();
+        }
+      }
+    };
+    body.appendChild(button);
+    return { doc, button, clicks: () => clicks };
+  }
+
+  it("closes an open pretest panel through Hydro's own toggle", () => {
+    const { doc, button, clicks } = scratchpad({ open: true });
+    const runButton = doc.querySelector('[data-global-hotkey="f9"]');
+    if (!runButton) throw new Error("fixture missing the run button");
+    const restore = hideHydroPretestPane(doc as unknown as Document);
+    expect(clicks()).toBe(1);
+    expect(button.hasAttribute("data-ma-hidden-pretest")).toBe(true);
+    expect(button.style.display).toBe("none");
+    // Its "Run Pretest" button drives that panel, so it goes too.
+    expect(runButton.style.display).toBe("none");
+    restore();
+    expect(button.hasAttribute("data-ma-hidden-pretest")).toBe(false);
+    expect(button.style.display).toBe("");
+    expect(runButton.style.display).toBe("");
+    // Found open, so teardown asks Hydro to reopen what we closed.
+    expect(clicks()).toBe(2);
+  });
+
+  it("hides the toggle without touching a closed panel", () => {
+    const { doc, button, clicks } = scratchpad({ open: false });
+    const restore = hideHydroPretestPane(doc as unknown as Document);
+    expect(clicks()).toBe(0);
+    expect(button.style.display).toBe("none");
+    restore();
+    expect(button.style.display).toBe("");
+    expect(clicks()).toBe(0);
+  });
+
+  it("treats a pane that is still closing as closed", () => {
+    // Hydro flips `activated` immediately but keeps the pane mounted while
+    // Allotment animates; that must not read as "the user reopened it".
+    const { doc, button } = scratchpad({ open: false });
+    const body = doc.documentElement?.children[0];
+    if (!body) throw new Error("fixture missing body");
+    const pane = doc.createElement("div");
+    pane.setAttribute("class", "split-view-view");
+    const input = doc.createElement("textarea");
+    input.setAttribute("class", "scratchpad__data-input");
+    pane.appendChild(input);
+    body.appendChild(pane);
+    expect(isHydroPretestPanelOpen(doc as unknown as Document)).toBe(false);
+    button.setAttribute("class", "scratchpad__toolbar__button activated");
+    expect(isHydroPretestPanelOpen(doc as unknown as Document)).toBe(true);
+  });
+
+  it("restores the toggle's previous inline display exactly", () => {
+    const { doc, button } = scratchpad({ open: false, display: "inline-flex" });
+    const restore = hideHydroPretestPane(doc as unknown as Document);
+    expect(button.style.display).toBe("none");
+    restore();
+    expect(button.style.display).toBe("inline-flex");
+  });
+});
+
+describe("Hydro sample extraction", () => {
+  it("reads the statement's 输入数据/输出数据 pairs", () => {
+    const { doc } = loadFixture(
+      "hydro-samples.html",
+      "https://hydro.example.com/d/demo/p/2314"
+    );
+    expect(extractHydroSamples(doc as unknown as Document)).toEqual([
+      {
+        input: "4 4\n1 2 1\n2 3 1\n3 4 1",
+        output: "0 1 2 1\n1 0 1 2\n2 1 0 1\n1 2 1 0"
+      },
+      { input: "2 1\n1 2 5", output: "0 5\n5 0" }
+    ]);
+  });
+
+  it("returns nothing when the statement has no sample headings", () => {
+    const { doc } = loadFixture(
+      "hydro.html",
+      "https://hydro.example.com/d/demo/p/2314/submit"
+    );
+    expect(extractHydroSamples(doc as unknown as Document)).toEqual([]);
+  });
+});
+
+describe("Hydro pretest entry", () => {
+  function loadUiContext(
+    href = "https://hydro.example.com/d/demo/p/2314/submit",
+    patch: Record<string, unknown> = {}
+  ) {
+    const loaded = loadFixture("hydro.html", href);
+    const stateNode = loaded.doc.querySelector("#ma-test-state");
+    if (!stateNode) throw new Error("fixture missing state");
+    const state = JSON.parse(stateNode.textContent) as {
+      UiContext?: Record<string, unknown>;
+    };
+    setWindowGlobal(loaded.win, "UiContext", {
+      ...(state.UiContext ?? {}),
+      ...patch
+    });
+    return loaded;
+  }
+
+  it("uses the page's own submit URL and pretest socket on any host", () => {
+    // A self-hosted deployment, deliberately not hydro.ac.
+    const { win } = loadUiContext("https://oj.example.org/d/team/p/9/ide", {
+      postSubmitUrl: "/d/team/p/9/submit",
+      pretestConnUrl: "record-conn?pretest=1&uidOrName=7&pid=9&domainId=team"
+    });
+    expect(hydroPretestTarget(win as unknown as Window)).toEqual({
+      submitUrl: "/d/team/p/9/submit",
+      connUrl: "/record-conn?pretest=1&uidOrName=7&pid=9&domainId=team"
+    });
+  });
+
+  it("keeps an absolute socket prefix as the page wrote it", () => {
+    const { win } = loadUiContext(undefined, {
+      postSubmitUrl: "/d/demo/p/2314/submit",
+      pretestConnUrl: "record-conn?pretest=1&pid=2314",
+      ws_prefix: "wss://oj.example.org/"
+    });
+    expect(hydroPretestTarget(win as unknown as Window)).toEqual({
+      submitUrl: "/d/demo/p/2314/submit",
+      connUrl: "wss://oj.example.org/record-conn?pretest=1&pid=2314"
+    });
+  });
+
+  it("rebuilds the same channel on a submit page", () => {
+    // The submit template only sets \`pdoc\`: no pretest keys exist there.
+    const { win } = loadUiContext(
+      "https://oj.example.org/d/SZXQ/p/5317/submit?tid=team-1",
+      {
+        postSubmitUrl: undefined,
+        pretestConnUrl: undefined
+      }
+    );
+    setWindowGlobal(win, "UserContext", { _id: 21567, uname: "deepslate" });
+    expect(hydroPretestTarget(win as unknown as Window)).toEqual({
+      submitUrl: "/d/SZXQ/p/5317/submit?tid=team-1",
+      connUrl:
+        "/record-conn?pretest=1&uidOrName=deepslate&pid=5317&domainId=SZXQ&tid=team-1"
+    });
+  });
+
+  it("refuses to rebuild a submit-page channel without a signed-in user", () => {
+    const { win } = loadUiContext("https://oj.example.org/d/SZXQ/p/5317/submit", {
+      postSubmitUrl: undefined,
+      pretestConnUrl: undefined
+    });
+    expect(hydroPretestTarget(win as unknown as Window)).toBeNull();
+  });
+
+  it("returns nothing on pages that are not an editor route", () => {
+    const { win } = loadUiContext(
+      "https://oj.example.org/d/SZXQ/homework/team-1",
+      { postSubmitUrl: undefined, pretestConnUrl: undefined }
+    );
+    setWindowGlobal(win, "UserContext", { _id: 21567, uname: "deepslate" });
+    expect(hydroPretestTarget(win as unknown as Window)).toBeNull();
   });
 });
 

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN" data-app="Hydro">
+  <head>
+    <meta charset="utf-8">
+    <title>P2314 - Hydro IDE</title>
+    <style>
+      html, body { margin: 0; block-size: 100%; background: #1f2233; font: 14px sans-serif; }
+      #pane { block-size: 560px; overflow: hidden; }
+      textarea[name="code"] { inline-size: 900px; block-size: 560px; margin: 0; border: 0; background: #262a3f; color: #eee; }
+      #problem-content { color: #ddd; padding: 8px; }
+    </style>
+  </head>
+  <body>
+    <script>
+      window.LANGS = { "cc.cc17o2": { display: "C++17(O2)" } };
+      window.UiContext = {
+        postSubmitUrl: "/d/demo/p/2314/submit",
+        pretestConnUrl: "record-conn?pretest=1&uidOrName=77&pid=2314&domainId=demo",
+        ws_prefix: "__WS_PREFIX__",
+        pdoc: { config: { type: "default", langs: ["cc.cc17o2"] } },
+        user: { _id: 77, uname: "hydro-user" }
+      };
+    </script>
+    <div id="problem-content">
+      <h2>题目描述</h2>
+      <p>读入两个整数,输出它们的和。</p>
+      <h3>输入数据 1</h3>
+      <pre>1 2</pre>
+      <h3>输出数据 1</h3>
+      <pre>3</pre>
+    </div>
+    <div id="pane">
+      <textarea name="code" spellcheck="false">int main() { return 0; }</textarea>
+    </div>
+    <select name="lang"><option value="cc.cc17o2" selected>C++17(O2)</option></select>
+    <!-- Hydro's toolbar: the pretest panel was left open before we mounted. -->
+    <div class="scratchpad__toolbar flex-row">
+      <button
+        id="pretest-run"
+        class="scratchpad__toolbar__item scratchpad__toolbar__button"
+        data-global-hotkey="f9"
+        type="button"
+      >Run Pretest</button>
+      <button
+        id="pretest-toggle"
+        class="scratchpad__toolbar__item scratchpad__toolbar__button activated"
+        data-global-hotkey="alt+p"
+        type="button"
+      >Pretest</button>
+    </div>
+    <div class="split-view-view" id="pretest-pane">
+      <div class="scratchpad__panel">
+        <textarea class="scratchpad__data-input"></textarea>
+      </div>
+    </div>
+    <script>
+      // Stand in for React: the toggle closes (and unmounts) the pretest view.
+      document.getElementById("pretest-toggle").addEventListener("click", () => {
+        const toggle = document.getElementById("pretest-toggle");
+        toggle.classList.remove("activated");
+        document.getElementById("pretest-pane")?.remove();
+      });
+    </script>
+  </body>
+</html>

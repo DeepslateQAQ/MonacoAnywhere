@@ -3,14 +3,15 @@
  *
  * All preferences go through the centralized settings module; this page keeps
  * no private settings shape. Theme and interface language persist and apply
- * immediately. No backend is validated here, and onboardingComplete is never
- * written by this page.
+ * immediately. Verification runs the same completion probe as setup.
  */
 
 import {
   DEFAULT_SETTINGS,
+  MAX_DRAFT_SAVE_DELAY_MS,
   MAX_EDITOR_TAB_SIZE,
   MAX_HIDDEN_PAUSE_MS,
+  MIN_DRAFT_SAVE_DELAY_MS,
   MIN_EDITOR_TAB_SIZE,
   MIN_HIDDEN_PAUSE_MS,
   getSettings,
@@ -37,6 +38,7 @@ import {
 } from "../editor/editor-themes.js";
 import { loadingIndicator, setStatus } from "../ui/primitives.js";
 import { Snackbar } from "../ui/snackbar.js";
+import { renderEditorPreview } from "./preview.js";
 import "@kyralabs/m3e-elements/ripple.js";
 import "@kyralabs/m3e-elements/list.js";
 import "@kyralabs/m3e-elements/list-detail-layout.js";
@@ -86,25 +88,14 @@ function renderPanelTitle(panel: PanelId): void {
   requireElement("ma-panel-title").textContent = headline?.textContent?.trim() ?? "";
 }
 
-function isCompactScaffold(layout: M3eListDetailLayout): boolean {
-  // The scaffold shows one pane below 840px and both from 840px. Count the
-  // visible panes instead of measuring: the host itself has no box, and either
-  // pane may be the visible one after a navigation.
-  const panes = Array.from(
-    layout.querySelectorAll(".m3e-pane-scaffold__pane")
-  );
-  const visible = panes.filter(
-    (pane) => getComputedStyle(pane).display !== "none"
-  ).length;
-  return visible <= 1;
-}
-
 /**
  * Show one settings pane. The M3E list-detail scaffold keeps the category list
  * and this pane side by side from 840px and swaps them below that width.
  */
 function showPanel(panel: PanelId, options: { navigate?: boolean } = {}): void {
   activePanel = panel;
+  requireElement("ma-save").hidden = panel === "appearance" || panel === "state";
+  requireElement("ma-options-form").querySelector(".ma-panel-scroll")!.scrollTop = 0;
   for (const section of document.querySelectorAll<HTMLElement>(
     ".ma-panel[data-panel]"
   )) {
@@ -121,8 +112,7 @@ function showPanel(panel: PanelId, options: { navigate?: boolean } = {}): void {
   if (
     options.navigate !== false &&
     layout &&
-    layout.currentDestination?.pane !== "primary" &&
-    isCompactScaffold(layout)
+    layout.currentDestination?.pane !== "primary"
   ) {
     layout.navigateTo("detail");
   }
@@ -133,6 +123,20 @@ function showPanel(panel: PanelId, options: { navigate?: boolean } = {}): void {
 
 function wirePanelNavigation(): void {
   const list = requireElement<M3eList>("ma-options-nav-list");
+  const toggle = requireElement("ma-toggle-rail");
+  toggle.addEventListener("click", () => {
+    const compact = document.body.classList.toggle("ma-compact-rail");
+    toggle.setAttribute("aria-expanded", String(!compact));
+  });
+  for (const link of document.querySelectorAll<HTMLElement>("[data-section]")) {
+    link.addEventListener("click", () => {
+      const panel = link.dataset.section;
+      if (isPanelId(panel)) {
+        showPanel(panel);
+        requireElement("ma-panel-title").focus();
+      }
+    });
+  }
   list.addEventListener("selection-change", (event) => {
     const value = event.detail?.value;
     if (isPanelId(value)) {
@@ -215,19 +219,23 @@ function applyThemePreference(theme: ThemePreference): void {
 }
 
 function renderHeader(): void {
-  requireElement("ma-build-mode").textContent = t("options.eyebrow", {
-    mode: buildModeLabel()
-  });
+  const build = t("options.eyebrow", { mode: buildModeLabel(), version: __MA_BUILD_VERSION__ });
+  requireElement("ma-build-mode").textContent = build;
+  requireElement("ma-rail-build").textContent = build;
+  for (const item of document.querySelectorAll<HTMLElement>(".ma-options-nav [data-value]")) {
+    item.title = item.querySelector(".m3e-list-item__headline")?.textContent ?? "";
+  }
 }
 
 function renderState(settings: Settings): void {
   requireElement("ma-oobe-state").textContent =
     settings.backend === null
       ? t("options.state.none")
-      : t("options.state.backend", {
-          backend: backendLabel(settings.backend),
-          complete: t(settings.onboardingComplete ? "common.yes" : "common.no")
+      : t(settings.onboardingComplete ? "options.validation.verified" : "options.state.backend", {
+          backend: backendLabel(settings.backend)
         });
+  requireElement("ma-state-icon").textContent = settings.onboardingComplete ? "check" : "info";
+  requireElement<HTMLButtonElement>("ma-reset-sites").disabled = Object.keys(settings.siteBackends).length === 0;
   requireElement("ma-site-overrides").textContent = t(
     "options.state.siteOverrides",
     { count: Object.keys(settings.siteBackends).length }
@@ -319,11 +327,17 @@ function renderBackendValidation(selectedOverride?: string): void {
       count: backendValidationResult.count
     });
   } else if (currentSettings?.onboardingComplete === true) {
-    text = t("options.validation.verified");
+    text = t("options.validation.verified", { backend: backendLabel(saved) });
   } else {
     text = t("options.validation.idle");
   }
 
+  const verified = !pending && currentSettings?.onboardingComplete && !error;
+  requireElement("ma-validation-icon").textContent = backendValidationBusy ? "sync"
+    : error ? "error" : verified ? "check" : "info";
+  requireElement("ma-validate-label").textContent = t(
+    verified ? "options.validation.retry" : "options.validation.run"
+  );
   node.textContent = text;
   node.classList.toggle("ma-error", error);
   button.disabled = saved === null || pending || backendValidationBusy;
@@ -382,7 +396,7 @@ function applyUiPreferences(settings: Settings): void {
   applyThemePreference(settings.theme);
   applyEditorThemeAccent(
     document.querySelector<HTMLElement>(".ma-ui"),
-    settings.editorTheme
+    requireElement<HTMLSelectElement>("ma-editor-theme").value || settings.editorTheme
   );
   renderHeader();
   renderPanelTitle(activePanel);
@@ -418,43 +432,48 @@ function setSegmentedValue(
   }
 }
 
-function fillForm(settings: Settings): void {
-  setSegmentedValue(
-    "ma-backend-group",
-    BACKEND_VALUES,
-    settings.backend ?? ""
+function refreshPreview(): void {
+  const size = requireElement<HTMLInputElement>("ma-editor-tab-size").valueAsNumber;
+  renderEditorPreview(
+    requireElement("ma-editor-preview"),
+    requireElement<HTMLSelectElement>("ma-editor-theme").value,
+    requireElement<HTMLInputElement>("ma-editor-font").value.trim() || DEFAULT_SETTINGS.editorFontFamily,
+    isEditorTabSize(size) ? size : DEFAULT_SETTINGS.editorTabSize
   );
+}
+
+// Only replace fields that still match the last saved value on external updates.
+// In particular, an immediate locale or appearance change must not clear drafts.
+function fillForm(settings: Settings, previous?: Settings): void {
+  if (!previous || segmentedValue("ma-backend-group") === (previous.backend ?? "")) {
+    setSegmentedValue("ma-backend-group", BACKEND_VALUES, settings.backend ?? "");
+  }
   setSegmentedValue("ma-theme-group", THEME_VALUES, settings.theme);
   setSegmentedValue("ma-locale-group", LOCALE_VALUES, settings.locale);
-  requireElement<HTMLInputElement>("ma-hidden-pause").value = String(
-    settings.hiddenPauseMs
-  );
-  requireElement<HTMLInputElement>("ma-clangd-path").value =
-    settings.clangdPath ?? "";
-  requireElement<HTMLTextAreaElement>("ma-query-driver").value =
-    settings.queryDriverAllowlist.join("\n");
-  requireElement<HTMLTextAreaElement>("ma-extra-includes").value =
-    settings.extraIncludeDirs.join("\n");
-  requireElement<HTMLInputElement>("ma-editor-font").value =
-    settings.editorFontFamily;
-  requireElement<HTMLSelectElement>("ma-editor-tab-size").value = String(
-    settings.editorTabSize
-  );
-  const themeSelect = requireElement<HTMLSelectElement>("ma-editor-theme");
-  themeSelect.value = isEditorThemeId(settings.editorTheme)
-    ? settings.editorTheme
-    : DEFAULT_EDITOR_THEME_ID;
+  const sync = (id: string, next: string | number, before?: string | number) => {
+    const field = requireElement<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(id);
+    if (before === undefined || field.value === String(before)) {
+      if (field.value !== String(next)) field.value = String(next);
+    }
+  };
+  sync("ma-hidden-pause", settings.hiddenPauseMs, previous?.hiddenPauseMs);
+  sync("ma-clangd-path", settings.clangdPath ?? "", previous && (previous.clangdPath ?? ""));
+  sync("ma-query-driver", settings.queryDriverAllowlist.join("\n"), previous?.queryDriverAllowlist.join("\n"));
+  sync("ma-extra-includes", settings.extraIncludeDirs.join("\n"), previous?.extraIncludeDirs.join("\n"));
+  sync("ma-editor-font", settings.editorFontFamily, previous?.editorFontFamily);
+  sync("ma-editor-tab-size", settings.editorTabSize, previous?.editorTabSize);
+  sync("ma-draft-save-delay", settings.draftSaveDelayMs, previous?.draftSaveDelayMs);
+  sync("ma-editor-theme", isEditorThemeId(settings.editorTheme) ? settings.editorTheme : DEFAULT_EDITOR_THEME_ID, previous?.editorTheme);
+  refreshPreview();
   renderBackendValidation();
 }
 
-function buildTabSizeOptions(): void {
-  const select = requireElement<HTMLSelectElement>("ma-editor-tab-size");
-  for (let size = MIN_EDITOR_TAB_SIZE; size <= MAX_EDITOR_TAB_SIZE; size += 1) {
-    const option = document.createElement("option");
-    option.value = String(size);
-    option.textContent = t("options.tabSize.spaces", { count: size });
-    select.append(option);
-  }
+function isDraftSaveDelay(value: unknown): value is number {
+  return (
+    Number.isInteger(value) &&
+    (value as number) >= MIN_DRAFT_SAVE_DELAY_MS &&
+    (value as number) <= MAX_DRAFT_SAVE_DELAY_MS
+  );
 }
 
 function buildEditorThemeOptions(): void {
@@ -535,6 +554,12 @@ function wireImmediatePreferences(): void {
   });
 }
 
+function reportEditorError(id: string, message: string): void {
+  showPanel("editor");
+  showStatus("error", message);
+  requireElement(id).focus();
+}
+
 async function savePreferences(): Promise<void> {
   showStatus("info", "");
 
@@ -555,20 +580,48 @@ async function savePreferences(): Promise<void> {
   const theme = readTheme(segmentedValue("ma-theme-group") ?? "");
   const locale = readLocale(segmentedValue("ma-locale-group") ?? "");
 
-  const hiddenPauseMs = Number.parseInt(
-    requireElement<HTMLInputElement>("ma-hidden-pause").value,
-    10
-  );
+  const hiddenPauseMs = requireElement<HTMLInputElement>("ma-hidden-pause").valueAsNumber;
   if (
     !Number.isInteger(hiddenPauseMs) ||
     hiddenPauseMs < MIN_HIDDEN_PAUSE_MS ||
     hiddenPauseMs > MAX_HIDDEN_PAUSE_MS
   ) {
-    showStatus(
-      "error",
+    reportEditorError(
+      "ma-hidden-pause",
       t("options.error.pauseRange", {
         min: MIN_HIDDEN_PAUSE_MS,
         max: MAX_HIDDEN_PAUSE_MS
+      })
+    );
+    return;
+  }
+
+  const editorTabSize = requireElement<HTMLInputElement>("ma-editor-tab-size").valueAsNumber;
+  if (
+    !Number.isInteger(editorTabSize) ||
+    editorTabSize < MIN_EDITOR_TAB_SIZE ||
+    editorTabSize > MAX_EDITOR_TAB_SIZE
+  ) {
+    reportEditorError(
+      "ma-editor-tab-size",
+      t("options.error.tabSizeRange", {
+        min: MIN_EDITOR_TAB_SIZE,
+        max: MAX_EDITOR_TAB_SIZE
+      })
+    );
+    return;
+  }
+  const draftSaveDelay = requireElement<HTMLInputElement>("ma-draft-save-delay").valueAsNumber;
+  if (
+    !Number.isInteger(draftSaveDelay) ||
+    draftSaveDelay < MIN_DRAFT_SAVE_DELAY_MS ||
+    draftSaveDelay > MAX_DRAFT_SAVE_DELAY_MS
+  ) {
+    reportEditorError(
+      "ma-draft-save-delay",
+      t("options.error.draftDelayRange", {
+        min: MIN_DRAFT_SAVE_DELAY_MS,
+        max: MAX_DRAFT_SAVE_DELAY_MS
       })
     );
     return;
@@ -597,13 +650,12 @@ async function savePreferences(): Promise<void> {
       const value = requireElement<HTMLSelectElement>("ma-editor-theme").value;
       return isEditorThemeId(value) ? value : DEFAULT_EDITOR_THEME_ID;
     })(),
-    editorTabSize: (() => {
-      const value = Number.parseInt(
-        requireElement<HTMLSelectElement>("ma-editor-tab-size").value,
-        10
-      );
-      return isEditorTabSize(value) ? value : DEFAULT_SETTINGS.editorTabSize;
-    })()
+    editorTabSize: isEditorTabSize(editorTabSize)
+      ? editorTabSize
+      : DEFAULT_SETTINGS.editorTabSize,
+    draftSaveDelayMs: isDraftSaveDelay(draftSaveDelay)
+      ? draftSaveDelay
+      : DEFAULT_SETTINGS.draftSaveDelayMs
   };
 
   try {
@@ -615,8 +667,8 @@ async function savePreferences(): Promise<void> {
       backendValidationError = null;
       backendValidationResult = null;
     }
-    applyUiPreferences(next);
     fillForm(next);
+    applyUiPreferences(next);
     showStatus(
       "info",
       t(
@@ -639,26 +691,17 @@ function syncExternalChanges(next: Settings): void {
     backendValidationError = null;
     backendValidationResult = null;
   }
+  const previous = currentSettings;
   currentSettings = next;
-  setSegmentedValue(
-    "ma-backend-group",
-    BACKEND_VALUES,
-    next.backend ?? ""
-  );
-  setSegmentedValue("ma-theme-group", THEME_VALUES, next.theme);
-  setSegmentedValue("ma-locale-group", LOCALE_VALUES, next.locale);
-  requireElement<HTMLSelectElement>("ma-editor-tab-size").value = String(
-    next.editorTabSize
-  );
+  fillForm(next, previous ?? undefined);
   applyUiPreferences(next);
 }
 
 async function initialise(): Promise<void> {
-  buildTabSizeOptions();
   buildEditorThemeOptions();
   currentSettings = await getSettings();
-  applyUiPreferences(currentSettings);
   fillForm(currentSettings);
+  applyUiPreferences(currentSettings);
   requireElement("ma-extension-id").textContent = chrome.runtime.id;
 
   wirePanelNavigation();
@@ -674,11 +717,14 @@ async function initialise(): Promise<void> {
   });
 
   wireImmediatePreferences();
+  requireElement("ma-editor-font").addEventListener("input", refreshPreview);
+  requireElement("ma-editor-tab-size").addEventListener("input", refreshPreview);
   requireElement<HTMLSelectElement>("ma-editor-theme").addEventListener(
     "change",
     (event) => {
       const value = (event.currentTarget as HTMLSelectElement).value;
       if (isEditorThemeId(value)) {
+        refreshPreview();
         applyEditorThemeAccent(
           document.querySelector<HTMLElement>(".ma-ui"),
           value
@@ -701,7 +747,13 @@ async function initialise(): Promise<void> {
   });
 
   const resetSites = requireElement<HTMLButtonElement>("ma-reset-sites");
+  const resetDialog = requireElement<HTMLDialogElement>("ma-confirm-reset");
   resetSites.addEventListener("click", () => {
+    resetDialog.returnValue = "";
+    resetDialog.showModal();
+  });
+  resetDialog.addEventListener("close", () => {
+    if (resetDialog.returnValue !== "reset") return;
     const keys = Object.keys(currentSettings?.siteBackends ?? {});
     if (keys.length === 0) {
       showStatus("info", t("options.info.sitesReset"));
@@ -724,7 +776,7 @@ async function initialise(): Promise<void> {
         );
       })
       .finally(() => {
-        resetSites.disabled = false;
+        resetSites.disabled = Object.keys(currentSettings?.siteBackends ?? {}).length === 0;
       });
   });
 

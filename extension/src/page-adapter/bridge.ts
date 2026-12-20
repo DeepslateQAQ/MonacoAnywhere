@@ -74,6 +74,56 @@ const MAX_LABEL_LENGTH = 512;
 const MAX_CONTEXT_FIELD_LENGTH = 2048;
 const MAX_ERROR_LENGTH = 512;
 
+/**
+ * Resolve a page-supplied URL and keep it on the page's own host.
+ *
+ * The pretest entry arrives from page globals, so a hostile page could point
+ * it elsewhere; only same-host http(s)/ws(s) URLs are ever used.
+ */
+function sameOriginUrl(
+  value: string,
+  base: string,
+  kind: "http" | "ws"
+): string | null {
+  if (value.length === 0 || value.length > MAX_CONTEXT_FIELD_LENGTH) {
+    return null;
+  }
+  let resolved: URL;
+  let page: URL;
+  try {
+    page = new URL(base);
+    resolved = new URL(value, base);
+  } catch {
+    return null;
+  }
+  const allowed = kind === "http" ? ["http:", "https:"] : ["ws:", "wss:"];
+  if (!allowed.includes(resolved.protocol) || resolved.host !== page.host) {
+    return null;
+  }
+  return resolved.toString();
+}
+
+/**
+ * Resolve the page-supplied result socket. Hydro deployments may put their
+ * push endpoint on another host (`ws_prefix`), so unlike the submit URL this
+ * is not pinned to the page's host; it only has to be a ws(s) endpoint.
+ */
+function socketUrl(value: string, base: string): string | null {
+  if (value.length === 0 || value.length > MAX_CONTEXT_FIELD_LENGTH) {
+    return null;
+  }
+  let url: URL;
+  try {
+    url = new URL(value, base);
+  } catch {
+    return null;
+  }
+  if (url.protocol === "http:") url.protocol = "ws:";
+  else if (url.protocol === "https:") url.protocol = "wss:";
+  if (url.protocol !== "ws:" && url.protocol !== "wss:") return null;
+  return url.toString();
+}
+
 type SiteRemote = NonNullable<SiteResultData["siteRemote"]>;
 
 interface SlotEntry {
@@ -591,6 +641,23 @@ async function handleCommand(
         problemKey,
         accountScope,
         siteRemote: currentSiteRemote(site)
+      });
+      return;
+    }
+    case "pretest-target": {
+      const target = adapter.pretestTarget?.() ?? null;
+      if (!target) {
+        respond(requestId, false, undefined, "pretest-unavailable");
+        return;
+      }
+      const submit = sameOriginUrl(target.submitUrl, location.href, "http");
+      const conn = socketUrl(target.connUrl, location.href);
+      if (!submit || !conn) {
+        respond(requestId, false, undefined, "pretest-unavailable");
+        return;
+      }
+      respond(requestId, true, {
+        pretest: { submitUrl: submit, connUrl: conn }
       });
       return;
     }

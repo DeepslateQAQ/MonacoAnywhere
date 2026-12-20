@@ -23,6 +23,8 @@ export interface Settings {
   theme: ThemePreference;
   locale: LocalePreference;
   hiddenPauseMs: number;
+  /** Idle time before a local draft is written; 0 saves on every edit. */
+  draftSaveDelayMs: number;
   clangdPath?: string;
   queryDriverAllowlist: string[];
   extraIncludeDirs: string[];
@@ -36,6 +38,8 @@ export interface Settings {
 export const SETTINGS_STORAGE_KEY = "settings:v1";
 export const MIN_HIDDEN_PAUSE_MS = 1_000;
 export const MAX_HIDDEN_PAUSE_MS = 86_400_000;
+export const MIN_DRAFT_SAVE_DELAY_MS = 0;
+export const MAX_DRAFT_SAVE_DELAY_MS = 10_000;
 export const MIN_EDITOR_TAB_SIZE = 2;
 export const MAX_EDITOR_TAB_SIZE = 8;
 /** OI submissions overwhelmingly use 4-space indentation. */
@@ -58,6 +62,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze<Settings>({
   theme: "system",
   locale: "auto",
   hiddenPauseMs: 30_000,
+  draftSaveDelayMs: 1_000,
   queryDriverAllowlist: Object.freeze([]) as unknown as string[],
   extraIncludeDirs: Object.freeze([]) as unknown as string[],
   editorFontFamily: DEFAULT_EDITOR_FONT_FAMILY,
@@ -156,6 +161,14 @@ function normalizeBackend(value: unknown): BackendChoice | null {
   return isBackendChoice(value) ? value : null;
 }
 
+function normalizeDraftSaveDelay(value: unknown): number {
+  return Number.isInteger(value) &&
+    (value as number) >= MIN_DRAFT_SAVE_DELAY_MS &&
+    (value as number) <= MAX_DRAFT_SAVE_DELAY_MS
+    ? (value as number)
+    : DEFAULT_SETTINGS.draftSaveDelayMs;
+}
+
 function normalizeHiddenPause(value: unknown): number {
   return Number.isInteger(value) &&
     (value as number) >= MIN_HIDDEN_PAUSE_MS &&
@@ -195,6 +208,7 @@ export function normalizeSettings(value: unknown): Settings {
       ? source.locale
       : DEFAULT_SETTINGS.locale,
     hiddenPauseMs: normalizeHiddenPause(source.hiddenPauseMs),
+    draftSaveDelayMs: normalizeDraftSaveDelay(source.draftSaveDelayMs),
     queryDriverAllowlist: normalizeStringList(source.queryDriverAllowlist),
     extraIncludeDirs: normalizeStringList(source.extraIncludeDirs),
     editorFontFamily:
@@ -265,6 +279,13 @@ function applyPatch(current: Settings, patch: Partial<Settings>): Settings {
   ) {
     next.hiddenPauseMs = source.hiddenPauseMs as number;
   }
+  if (
+    Number.isInteger(source.draftSaveDelayMs) &&
+    (source.draftSaveDelayMs as number) >= MIN_DRAFT_SAVE_DELAY_MS &&
+    (source.draftSaveDelayMs as number) <= MAX_DRAFT_SAVE_DELAY_MS
+  ) {
+    next.draftSaveDelayMs = source.draftSaveDelayMs as number;
+  }
   if (Object.prototype.hasOwnProperty.call(source, "clangdPath")) {
     const raw = source.clangdPath;
     const trimmed = typeof raw === "string" ? raw.trim() : "";
@@ -321,6 +342,7 @@ function settingsEqual(a: Settings, b: Settings): boolean {
     a.theme !== b.theme ||
     a.locale !== b.locale ||
     a.hiddenPauseMs !== b.hiddenPauseMs ||
+    a.draftSaveDelayMs !== b.draftSaveDelayMs ||
     (a.clangdPath ?? "") !== (b.clangdPath ?? "") ||
     a.editorFontFamily !== b.editorFontFamily ||
     a.editorTheme !== b.editorTheme ||
