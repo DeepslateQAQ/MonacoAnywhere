@@ -238,6 +238,7 @@ func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/lsp", s.handleWebSocket)
 	mux.HandleFunc("/ma/readFile", s.handleReadFile)
+	mux.HandleFunc("/ma/writeFile", s.handleWriteFile)
 	return mux
 }
 
