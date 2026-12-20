@@ -1,0 +1,8 @@
+{
+  "extensionName": {
+    "message": "MonacoAnywhere"
+  },
+  "extensionDescription": {
+    "message": "Use Monaco Editor on online judges with C++ completion, diagnostics and local draft recovery."
+  }
+}

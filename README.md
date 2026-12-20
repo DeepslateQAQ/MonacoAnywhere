@@ -284,6 +284,13 @@ Then:
 `dist/build-info.json` and omits the engine and catalogue; it is not a release
 build.
 
+For Microsoft Edge Add-ons, run `pnpm package:edge` with `zip` installed and
+upload `release/MonacoAnywhere-<version>-edge.zip` to Partner Center. This
+production package omits the manifest `key` and uses the store-assigned ID
+for its resources. The local `dist/` and `extension-id.txt` stay unchanged.
+For the native backend, use the ID shown by the installed Edge extension when
+running `monacoanywhere-host install --extension-id <id>`.
+
 Shared UI modules live in `extension/src/ui/`. Use `theme.css?inline` for shadow
 roots; its processed font URLs stay on the extension origin. For asynchronous
 dialogs outside a focused toolbar, pass `{ host: shadowRoot }` to `openDialog`.

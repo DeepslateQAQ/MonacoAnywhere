@@ -1,0 +1,8 @@
+{
+  "extensionName": {
+    "message": "MonacoAnywhere"
+  },
+  "extensionDescription": {
+    "message": "在洛谷、AtCoder、Codeforces 和 Hydro 使用 Monaco 编辑器，获得 C++ 代码补全、错误诊断和本地草稿恢复。"
+  }
+}

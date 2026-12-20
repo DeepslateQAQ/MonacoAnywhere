@@ -12,6 +12,7 @@
   "scripts": {
     "build": "node esbuild.config.mjs",
     "build:bootstrap": "node esbuild.config.mjs --bootstrap",
+    "package:edge": "node esbuild.config.mjs --edge",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test"

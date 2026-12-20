@@ -4,6 +4,7 @@
  *
  *   node esbuild.config.mjs              production build (validated)
  *   node esbuild.config.mjs --bootstrap  skeleton/UI inspection only
+ *   node esbuild.config.mjs --edge       production ZIP for Microsoft Edge Add-ons
  *
  * Production validation happens before dist/ is removed. The bootstrap mode is
  * explicit, embeds its mode in every UI surface, and never copies engine/data
@@ -11,17 +12,19 @@
  */
 
 import { build } from "esbuild";
+import { execFileSync } from "node:child_process";
 import { createHash, createPublicKey } from "node:crypto";
-import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { assertMatchingMessageKeySets } from "./scripts/i18n-keys.mjs";
 import { retargetTokenRoots, scopeComponentCss } from "./scripts/ui-css.mjs";
 
+const { bootstrap, edgeStore } = parseArgs(process.argv.slice(2));
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const EXTENSION_DIR = path.join(ROOT, "extension");
-const DIST_DIR = path.join(ROOT, "dist");
+const DIST_DIR = path.join(ROOT, edgeStore ? ".build/edge" : "dist");
 const MANIFEST_SOURCE = path.join(EXTENSION_DIR, "manifest.json");
 const ENGINE_DIR = path.join(EXTENSION_DIR, "wasm", "dist");
 const CATALOGUE_SOURCE = path.join(EXTENSION_DIR, "src", "data", "catalogue.json");
@@ -133,7 +136,7 @@ function sameStringSet(actual, expected) {
 }
 
 /** Keep package selectors inside UI scopes and fonts on the extension origin. */
-function m3eScopedCssPlugin(extensionId) {
+function m3eScopedCssPlugin(publicPath) {
   const fontDirectory = path.join(EXTENSION_DIR, "fonts");
   const load = async (args, transform) => ({
     contents: transform(await readFile(args.path, "utf8")),
@@ -158,7 +161,7 @@ function m3eScopedCssPlugin(extensionId) {
         if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return;
         await requireFile(file, "UI font");
         return {
-          path: `chrome-extension://${extensionId}/fonts/${relative.split(path.sep).map(encodeURIComponent).join("/")}`,
+          path: `${publicPath}fonts/${relative.split(path.sep).map(encodeURIComponent).join("/")}`,
           external: true
         };
       });
@@ -173,8 +176,8 @@ function m3eScopedCssPlugin(extensionId) {
 
 /**
  * Expose the processed, scoped UI stylesheet as a JavaScript string for the
- * content-script shadow root. Font URLs inside it are already absolute
- * chrome-extension:// URLs produced by esbuild's publicPath.
+ * content-script shadow root. Store builds only know their extension origin
+ * at runtime, and a root-relative font URL would resolve against the host site.
  */
 function inlineCssPlugin() {
   return {
@@ -203,7 +206,9 @@ function inlineCssPlugin() {
             "\n"
           );
           return {
-            contents: `export default ${JSON.stringify(css)};`,
+            contents: edgeStore
+              ? `export default ${JSON.stringify(css)}.replaceAll("/fonts/", chrome.runtime.getURL("fonts/"));`
+              : `export default ${JSON.stringify(css)};`,
             loader: "js",
             resolveDir: path.dirname(args.path)
           };
@@ -278,11 +283,14 @@ async function validateI18nMessages() {
 }
 
 function parseArgs(argv) {
-  const unknown = argv.filter((arg) => arg !== "--bootstrap");
+  const unknown = argv.filter((arg) => arg !== "--bootstrap" && arg !== "--edge");
   if (unknown.length > 0) {
-    fail(`Unknown argument(s): ${unknown.join(" ")}. Use --bootstrap for the skeleton build.`);
+    fail(`Unknown argument(s): ${unknown.join(" ")}. Use --bootstrap or --edge.`);
   }
-  return { bootstrap: argv.includes("--bootstrap") };
+  const bootstrap = argv.includes("--bootstrap");
+  const edgeStore = argv.includes("--edge");
+  assert(!(bootstrap && edgeStore), "Edge store packages require a production build");
+  return { bootstrap, edgeStore };
 }
 
 async function fileInfo(file) {
@@ -590,6 +598,10 @@ async function copyIfDirectory(source, target) {
 
 async function writeManifest(manifest, version) {
   const distManifest = { ...manifest, version };
+  if (edgeStore) {
+    delete distManifest.key;
+    distManifest.short_name = "MonacoAny";
+  }
   await writeFile(
     path.join(DIST_DIR, "manifest.json"),
     `${JSON.stringify(distManifest, null, 2)}\n`,
@@ -597,7 +609,20 @@ async function writeManifest(manifest, version) {
   );
 }
 
-async function runEsbuild({ bootstrap, version, extensionId }) {
+async function packageEdge(version) {
+  const filename = `MonacoAnywhere-${version}-edge.zip`;
+  const archive = path.join(ROOT, "release", filename);
+  const staging = path.join(ROOT, ".build", filename);
+  await mkdir(path.dirname(archive), { recursive: true });
+  // zip updates an existing archive in place, which would retain obsolete files.
+  await rm(staging, { force: true });
+  execFileSync("zip", ["-q", "-X", "-r", staging, "."], { cwd: DIST_DIR });
+  await rename(staging, archive);
+  console.log(`[MonacoAnywhere] Edge store package → ${path.relative(ROOT, archive)}`);
+}
+
+async function runEsbuild({ version, extensionId }) {
+  const publicPath = edgeStore ? "/" : `chrome-extension://${extensionId}/`;
   const define = {
     __MA_BUILD_MODE__: JSON.stringify(bootstrap ? "bootstrap" : "production"),
     __MA_BOOTSTRAP__: String(bootstrap),
@@ -612,8 +637,8 @@ async function runEsbuild({ bootstrap, version, extensionId }) {
     legalComments: "eof",
     charset: "utf8",
     define,
-    publicPath: `chrome-extension://${extensionId}/`,
-    plugins: [m3eScopedCssPlugin(extensionId), inlineCssPlugin()],
+    publicPath,
+    plugins: [m3eScopedCssPlugin(publicPath), inlineCssPlugin()],
     loader: {
       ".ttf": "file",
       ".woff": "file",
@@ -709,7 +734,6 @@ async function runEsbuild({ bootstrap, version, extensionId }) {
 }
 
 async function main() {
-  const { bootstrap } = parseArgs(process.argv.slice(2));
   const mode = bootstrap ? "bootstrap" : "production";
 
   const packageJson = JSON.parse(await readFile(path.join(ROOT, "package.json"), "utf8"));
@@ -728,15 +752,17 @@ async function main() {
 
   const manifest = JSON.parse(await readFile(MANIFEST_SOURCE, "utf8"));
   const { keyBytes } = validateManifest(manifest);
-  const extensionId = computeExtensionId(keyBytes);
+  const extensionId = edgeStore ? null : computeExtensionId(keyBytes);
 
-  const previousId = await readFile(EXTENSION_ID_FILE, "utf8").catch(() => null);
-  if (previousId !== null && previousId.trim() !== extensionId) {
-    console.warn(
-      `[MonacoAnywhere build] extension-id.txt changes from ${previousId.trim()} to ${extensionId}`
-    );
+  if (!edgeStore) {
+    const previousId = await readFile(EXTENSION_ID_FILE, "utf8").catch(() => null);
+    if (previousId !== null && previousId.trim() !== extensionId) {
+      console.warn(
+        `[MonacoAnywhere build] extension-id.txt changes from ${previousId.trim()} to ${extensionId}`
+      );
+    }
+    await writeFile(EXTENSION_ID_FILE, `${extensionId}\n`, "utf8");
   }
-  await writeFile(EXTENSION_ID_FILE, `${extensionId}\n`, "utf8");
 
   await validateDependencies();
   await validateStaticAssets();
@@ -751,6 +777,7 @@ async function main() {
   await mkdir(DIST_DIR, { recursive: true });
 
   await writeManifest(manifest, version);
+  await cp(path.join(EXTENSION_DIR, "_locales"), path.join(DIST_DIR, "_locales"), { recursive: true });
   for (const page of HTML_PAGES) {
     await cp(path.join(EXTENSION_DIR, page), path.join(DIST_DIR, page));
   }
@@ -797,7 +824,7 @@ async function main() {
     await cp(CATALOGUE_SOURCE, path.join(dataTarget, "catalogue.json"));
   }
 
-  await runEsbuild({ bootstrap, version, extensionId });
+  await runEsbuild({ version, extensionId });
 
   const buildInfo = {
     mode,
@@ -820,6 +847,10 @@ async function main() {
     "utf8"
   );
 
+  if (edgeStore) {
+    await packageEdge(version);
+    return;
+  }
   console.log(
     `[MonacoAnywhere] ${mode} build complete → dist/ (extension ID ${extensionId})`
   );
