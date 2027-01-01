@@ -1,22 +1,21 @@
-import { clone, generate, parse, walk } from "css-tree";
+import { generate, parse, walk } from "css-tree";
 
-const uiRoot = parse(":where(.ma-ui)", { context: "selector" }).children.first;
-
-/** Move token declarations onto UI roots without changing strings or URLs. */
-export function retargetTokenRoots(source) {
-  const ast = parse(source);
-  walk(ast, {
-    visit: "PseudoClassSelector",
-    enter(node) {
-      if (node.name.toLowerCase() === "root") Object.assign(node, clone(uiRoot));
-    }
-  });
-  return generate(ast);
-}
-
-/** Keep import directives resolvable while confining component selectors. */
+/** Confine Material's tokens, reset and components to the extension UI. */
 export function scopeComponentCss(source) {
   const ast = parse(source);
+  walk(ast, {
+    visit: "Selector",
+    enter({ children }) {
+      const first = children.first;
+      // Named themes target the scope root itself, even in a shadow tree.
+      if (first?.type === "AttributeSelector" && first.name.name === "data-theme") {
+        children.prependData({ type: "PseudoClassSelector", name: "scope", children: null });
+      }
+      children.forEach((node) => {
+        if (node.type === "PseudoClassSelector" && node.name === "root") node.name = "scope";
+      });
+    }
+  });
   const leading = [];
   const body = [];
   let hasBody = false;
@@ -29,9 +28,11 @@ export function scopeComponentCss(source) {
     } else {
       const layerOrder = node.type === "Atrule" &&
         node.name.toLowerCase() === "layer" && node.block === null;
-      if (!layerOrder) hasBody = true;
+      // Material starts each sheet with a retained /*! … */ license comment.
+      // Like a layer order statement, it doesn't end the import preamble.
+      if (node.type !== "Comment" && !layerOrder) hasBody = true;
       (hasBody ? body : leading).push(generate(node));
     }
   });
-  return `${leading.join("\n")}\n@scope (:where(.ma-ui)) {${body.join("\n")}}\n`;
+  return `${leading.join("\n")}\n@scope (.ma-ui) to (.monaco-editor, .monaco-diff-editor) {${body.join("\n")}}\n`;
 }

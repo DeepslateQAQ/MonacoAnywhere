@@ -5,375 +5,327 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title data-i18n="options.pageTitle"></title>
     <link rel="stylesheet" href="theme.css" />
+    <link rel="stylesheet" href="options.css" />
     <style>
       .ma-options-page {
         block-size: 100dvh;
         overflow: hidden;
-        background: var(--m3e-sys-color-surface-container);
-        color: var(--m3e-sys-color-on-surface);
-        font-size: 16px;
-        line-height: 1.5;
-        --rail: 252px;
+        background: var(--mtrl-sys-color-surface-container);
+        font-size: var(--mtrl-sys-typescale-body-large-font-size);
+        line-height: var(--mtrl-sys-typescale-body-large-line-height);
       }
-      .ma-options-page main { block-size: 100%; display: flex; flex-direction: column; }
-      #ma-options-layout { flex: 1; min-block-size: 0; }
-      #ma-options-layout .m3e-pane-scaffold { gap: 0; }
-      #ma-options-layout .m3e-pane-scaffold__pane { overflow: hidden; }
-      #ma-options-layout .m3e-pane-scaffold__pane:focus-visible { outline: none; }
-      .ma-options-page svg { inline-size: 24px; block-size: 24px; fill: currentColor; flex: none; }
+      #ma-options-loading { display: grid; place-items: center; block-size: 100%; }
+      #ma-options-layout { block-size: 100%; }
+      #ma-options-layout .mtrl-scaffold__area { padding-inline: 0; }
+      #ma-options-layout .mtrl-scaffold__pane { overflow: hidden; }
       .ma-options-nav {
         display: flex;
         flex-direction: column;
         block-size: 100%;
-        min-block-size: 0;
-        padding: 36px 24px 32px;
+        padding-block: 32px 24px;
         overflow-y: auto;
       }
-      .ma-options-nav .ma-brand { margin: 0 0 72px 6px; }
-      #ma-toggle-rail { margin: 0 0 8px 4px; }
-      #ma-options-nav-list { display: block; flex: none; }
-      #ma-options-nav-list .m3e-list-item {
+      .ma-options-nav header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-inline: 24px 16px;
+      }
+      .ma-options-nav .ma-brand { display: flex; align-items: center; gap: 10px; font-size: 19px; }
+      #ma-options-nav-list {
         inline-size: 100%;
-        min-block-size: 56px;
-        gap: 12px;
-        padding-inline: 16px;
-        border-radius: 32px;
+        block-size: auto;
+        padding-block: 0;
+        margin-block: 48px 32px;
+        overflow: visible;
         background: transparent;
-        color: var(--m3e-sys-color-on-surface-variant);
-        cursor: pointer;
       }
-      #ma-options-nav-list .m3e-list-item[aria-selected="true"] {
-        background: var(--m3e-sys-color-primary-container);
-        color: var(--m3e-sys-color-on-primary-container);
+      #ma-options-nav-list .mtrl-navigation-rail__items { gap: 4px; }
+      #ma-options-nav-list .mtrl-navigation-rail__label { font-size: 15px; }
+      #ma-options-nav-list [aria-current] .mtrl-navigation-rail__label { font-weight: 700; }
+      .ma-options-nav footer {
+        display: grid;
+        justify-items: center;
+        gap: 16px;
+        margin-block-start: auto;
       }
-      #ma-options-nav-list .m3e-list-item__headline { font-size: 15px; color: inherit; }
-      #ma-options-nav-list [aria-selected="true"] .m3e-list-item__headline { font-weight: 700; }
-      .ma-options-nav footer { display: grid; justify-items: center; gap: 32px; margin-block-start: auto; padding-block-start: 32px; }
-      .ma-options-nav footer small { color: var(--m3e-sys-color-on-surface-variant); }
       .ma-options-detail {
-        container-type: inline-size;
+        block-size: 100%;
+        overflow: hidden;
+        background: var(--mtrl-sys-color-surface);
+        border-radius: var(--mtrl-sys-shape-corner-extra-large-increased, 32px);
+      }
+      #ma-options-form {
         display: flex;
         flex-direction: column;
-        flex: 1;
-        min-block-size: 0;
-        margin: 16px 16px 16px 0;
-        background: var(--m3e-sys-color-surface);
-        border-radius: 32px;
-        overflow: hidden;
+        block-size: 100%;
+        --inset: clamp(18px, 5cqi, 56px);
+        --mtrl-text-field-filled-color: var(--mtrl-sys-color-surface-container-highest);
+        --mtrl-text-field-support-size: 13px;
+        --mtrl-text-field-support-line-height: 18px;
+        --mtrl-text-field-support-gap: 6px;
+        --mtrl-text-field-support-weight: 400;
       }
-      #ma-options-form { display: flex; flex-direction: column; min-block-size: 0; flex: 1; --inset: clamp(20px, 5.5cqi, 56px); }
-      .ma-detail-bar, .ma-panel {
+      .ma-detail-bar, .ma-panel, #ma-options-status {
         inline-size: min(100%, 1080px);
         margin-inline: auto;
-        padding-inline: var(--inset);
+        padding-inline: var(--inset, 24px);
       }
-      .ma-detail-bar { display: flex; align-items: center; gap: 12px; padding-block: 40px 26px; }
-      #ma-panel-title { font-size: clamp(24px, 3.4cqi, 34px); line-height: 1.2; font-weight: 700; margin-inline-end: auto; }
-      .ma-panel-scroll { overflow: auto; overscroll-behavior: contain; min-block-size: 0; flex: 1; }
-      .ma-panel { display: grid; gap: 56px; padding-block: 12px 52px; }
-      .ma-panel h3, .ma-panel .ma-title { font-size: 21px; font-weight: 650; line-height: 1.4; }
-      .ma-stack { display: grid; gap: 20px; min-inline-size: 0; align-content: start; }
-      .ma-panel m3e-button-group { display: block; inline-size: min(100%, 620px); margin-block: 12px 0; }
-      .ma-panel .ma-help { font-size: 14px; color: var(--m3e-sys-color-on-surface-variant); }
-      .ma-panel .ma-field + .ma-help { margin: 6px 12px 0; font-size: 13px; }
-      .ma-panel .ma-field { margin-block-start: 12px; }
-      .ma-backend-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 44px; align-items: center; }
+      .ma-detail-bar { display: flex; align-items: center; gap: 12px; padding-block: 32px 24px; }
+      #ma-panel-title {
+        font-size: clamp(24px, 3.8cqi, 36px);
+        line-height: 1.2;
+        font-weight: 650;
+        margin-inline-end: auto;
+        overflow-wrap: anywhere;
+      }
+      #ma-panel-title:focus-visible { outline: 2px solid var(--mtrl-sys-color-primary); outline-offset: 4px; }
+      #ma-save { flex: none; }
+      .ma-panel-scroll { flex: 1; overflow: auto; overscroll-behavior: contain; }
+      .ma-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 44px; padding-block: 16px 48px; }
+      .ma-panel h3, .ma-panel .ma-title {
+        font-size: var(--mtrl-sys-typescale-title-large-font-size);
+        line-height: var(--mtrl-sys-typescale-title-large-line-height);
+        font-weight: 600;
+      }
+      .ma-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
+      .ma-panel .ma-help {
+        color: var(--mtrl-sys-color-on-surface-variant);
+        font-size: var(--mtrl-sys-typescale-body-medium-font-size);
+        line-height: var(--mtrl-sys-typescale-body-medium-line-height);
+      }
+      .ma-panel .ma-segments { max-inline-size: 620px; margin-block-start: 4px; }
+      .ma-panel .ma-segments .mtrl-button-group { min-inline-size: 0; }
+      .ma-panel .ma-segments .mtrl-button[aria-pressed="true"] { font-weight: 700; }
+      .ma-panel .mtrl-text-field { inline-size: 100%; min-inline-size: 0; }
+      .ma-panel :is(textarea, #ma-clangd-path) { font-family: ui-monospace, Consolas, monospace; }
+      .ma-backend-grid, .ma-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 36px; align-items: center; }
       .ma-validation, .ma-verified {
         padding: 24px 28px;
-        border-radius: 28px;
-        background: var(--m3e-sys-color-primary-container);
-        color: var(--m3e-sys-color-on-primary-container);
+        border-radius: var(--mtrl-sys-shape-corner-extra-large);
+        background: var(--mtrl-sys-color-primary-container);
+        color: var(--mtrl-sys-color-on-primary-container);
       }
-      .ma-validation { display: grid; justify-items: start; gap: 15px; align-content: center; min-block-size: 224px; }
-      .ma-validation .ma-title { font-size: 18px; overflow-wrap: anywhere; }
+      .ma-validation { display: grid; justify-items: start; align-content: center; gap: 16px; min-block-size: 220px; }
+      .ma-validation .ma-title { font-size: 18px; line-height: 24px; overflow-wrap: anywhere; }
       .ma-seal {
         display: grid;
         place-items: center;
         flex: none;
         inline-size: 48px;
         block-size: 48px;
-        border-radius: 50%;
-        background: var(--m3e-sys-color-primary);
-        color: var(--m3e-sys-color-on-primary);
+        border-radius: var(--mtrl-sys-shape-corner-large);
+        background: var(--mtrl-sys-color-primary);
+        color: var(--mtrl-sys-color-on-primary);
       }
-      .ma-panel .m3e-button--outlined { color: inherit; border-color: currentColor; }
-      .ma-panel .m3e-button, #ma-save { min-block-size: 52px; font-size: 15px; }
+      .ma-validation:has(.ma-error) { background: var(--mtrl-sys-color-error-container); }
+      .ma-validation:has(.ma-error) .ma-seal { background: var(--mtrl-sys-color-error); color: var(--mtrl-sys-color-on-error); }
       .ma-split-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
-      .ma-split-row > div { flex: 1 1 235px; min-inline-size: 0; display: grid; gap: 8px; }
-      .ma-split-row h3 { font-size: 18px; }
-      .ma-shortcut { padding: 20px 28px; border-radius: 24px; background: var(--m3e-sys-color-surface-container-low); }
-      .ma-panel .ma-shortcut p { color: var(--m3e-sys-color-on-surface-variant); font-size: 14px; }
-      .ma-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 36px; margin-block-start: 4px; }
-      .ma-fields > * { min-inline-size: 0; }
-      .ma-fields .ma-stack { gap: 16px; }
-      #ma-editor-preview { margin-block-start: 12px; padding: 20px 24px; border-radius: 24px; overflow: hidden; }
-      .ma-preview-title { display: flex; justify-content: space-between; font-size: 14px; padding-block-end: 14px; border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
-      #ma-editor-preview pre { overflow-x: auto; margin: 12px 0 0; line-height: 30px; font-size: 16px; counter-reset: line; white-space: pre; }
-      .ma-code-line { display: block; position: relative; min-height: 1lh; padding-inline-start: 42px; counter-increment: line; }
-      .ma-code-line::before { content: counter(line); position: absolute; inset-inline-start: 6px; color: var(--ma-line-number); font-size: 14px; }
+      .ma-split-row > div { flex: 1 1 220px; min-inline-size: 0; display: grid; gap: 6px; }
+      .ma-split-row h3 { font-size: 18px; line-height: 24px; }
+      .ma-shortcut { padding: 20px 24px; border-radius: var(--mtrl-sys-shape-corner-large-increased); background: var(--mtrl-sys-color-surface-container-low); }
+      .ma-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 28px; }
+      #ma-editor-preview {
+        border-radius: var(--mtrl-sys-shape-corner-large-increased);
+        overflow: hidden;
+        align-self: stretch;
+        border: 1px solid var(--mtrl-sys-color-outline-variant);
+      }
+      .ma-preview-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding-inline: 18px;
+        font-size: 14px;
+        background: color-mix(in srgb, currentColor 6%, transparent);
+      }
+      .ma-preview-title strong { display: flex; gap: 8px; padding-block: 12px 10px; margin-inline-end: auto; border-block-end: 2px solid var(--ma-cursor); }
+      #ma-editor-preview pre { overflow-x: auto; margin: 0; padding-block: 12px; line-height: 30px; font-size: 15px; counter-reset: line; white-space: pre; }
+      .ma-code-line { display: block; position: relative; min-height: 1lh; padding-inline: 52px 16px; counter-increment: line; }
+      .ma-code-line::before { content: counter(line); position: absolute; inset-inline-start: 20px; color: var(--ma-line-number); font-size: 14px; }
+      .ma-code-line:has(.ma-preview-cursor) { background: color-mix(in srgb, currentColor 6%, transparent); }
       .ma-preview-cursor { position: relative; }
       .ma-preview-cursor::before { content: ""; position: absolute; inset: 0 2px 0 auto; inline-size: 2px; background: var(--ma-cursor); }
-      .ma-multiline { display: grid; gap: 12px; padding: 18px 22px; border-radius: 16px; background: var(--m3e-sys-color-surface-container-low); font-size: 15px; font-weight: 600; }
-      .ma-multiline:focus-within { outline: 2px solid var(--m3e-sys-color-primary); }
-      .ma-multiline textarea { font: 16px/1.6 ui-monospace, monospace; background: transparent; min-inline-size: 0; inline-size: 100%; resize: vertical; padding: 0; border: none; outline: none; color: inherit; }
-      .ma-about { border-block-start: 1px solid var(--m3e-sys-color-outline-variant); padding-block-start: 42px; }
-      .ma-about dl { display: grid; grid-template-columns: auto 1fr; gap: 20px 48px; margin: 8px 0; }
+      .ma-about { border-block-start: 1px solid var(--mtrl-sys-color-outline-variant); padding-block-start: 32px; }
+      .ma-about dl { display: grid; grid-template-columns: auto 1fr; gap: 16px 40px; margin: 0; }
       .ma-about dd { margin: 0; overflow-wrap: anywhere; }
-      #ma-options-status { margin: 12px var(--inset) 24px; overflow-wrap: anywhere; font-size: 14px; }
-      #ma-confirm-reset { width: min(400px, 90vw); padding: 28px; border: none; border-radius: 28px; background: var(--m3e-sys-color-surface-container-high); color: inherit; }
-      #ma-confirm-reset::backdrop { background: rgb(0 0 0 / 42%); }
-      #ma-confirm-reset p { margin-block: 20px 28px; }
+      #ma-options-status { padding-block: 12px 24px; font-size: 14px; line-height: 20px; }
       @media (min-width: 840px) {
-        #ma-options-layout .m3e-pane-scaffold__pane--secondary { flex: 0 0 var(--rail); }
-        .ma-compact-rail { --rail: 92px; }
-        .ma-compact-rail .ma-options-nav { padding-inline: 12px; align-items: center; }
-        .ma-compact-rail .ma-brand, .ma-compact-rail footer small, .ma-compact-rail #ma-open-setup span { display: none; }
+        #ma-options-layout .mtrl-scaffold__grid {
+          grid-template-columns: var(--ma-rail-size, 284px) minmax(0, 1fr);
+          column-gap: 0;
+          transition: grid-template-columns var(--mtrl-sys-motion-spring-default-spatial-duration, 300ms) var(--mtrl-sys-motion-spring-default-spatial-easing, ease);
+        }
+        #ma-options-layout .mtrl-scaffold__pane--detail { padding: 16px 16px 16px 0; }
+        [data-pane-navigate="back"] { display: none; }
+        .ma-compact-rail { --ma-rail-size: 96px; }
+        .ma-compact-rail .ma-options-nav header { padding: 0; justify-content: center; }
+        .ma-compact-rail .ma-brand, .ma-compact-rail footer small,
+        .ma-compact-rail #ma-open-setup .mtrl-button__text,
+        .ma-compact-rail #ma-options-nav-list .mtrl-navigation-rail__label { display: none; }
         .ma-compact-rail #ma-toggle-rail svg { transform: scaleX(-1); }
-        .ma-compact-rail #ma-options-nav-list .m3e-list-item { padding: 0; justify-content: center; width: 56px; }
-        .ma-compact-rail .m3e-list-item__content { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
         .ma-compact-rail #ma-open-setup { padding: 0; min-width: 48px; }
+        .ma-compact-rail #ma-options-nav-list .mtrl-navigation-rail__item { block-size: 52px; }
+        .ma-compact-rail #ma-options-nav-list .mtrl-navigation-rail__indicator { inset-block-start: 6px; block-size: 40px; }
+        .ma-compact-rail #ma-options-nav-list .mtrl-navigation-rail__icon { inset-block-start: 14px; }
       }
-      @media (max-width: 839px) {
+      @media (width < 840px) {
         #ma-toggle-rail { display: none; }
-        .ma-options-nav .ma-brand { margin-block-end: 40px; }
-        .ma-options-detail { margin: 0; border-radius: 0; }
+        .ma-options-nav { max-inline-size: 560px; margin-inline: auto; }
+        .ma-options-nav header { padding-inline: 36px; }
+        .ma-options-detail { border-radius: 0; }
       }
-      @container (max-width: 800px) {
-        .ma-backend-grid, .ma-fields { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+      @container mtrl-scaffold-pane (width < 800px) {
+        .ma-backend-grid, .ma-fields { grid-template-columns: minmax(0, 1fr); gap: 24px; }
         .ma-validation { min-block-size: 0; }
-        .ma-panel { gap: 38px; }
-        .ma-detail-bar { padding-block: 24px; }
-        #ma-editor-preview { margin: 0; }
+        .ma-panel { gap: 32px; }
+        .ma-detail-bar { padding-block: 24px 16px; }
       }
-      @container (max-width: 520px) {
+      @container mtrl-scaffold-pane (width < 520px) {
         .ma-detail-bar { gap: 8px; padding-inline-start: 8px; }
-        #ma-save { min-inline-size: 48px; min-block-size: 48px; padding-inline: 12px; }
-        #ma-save .ma-save-label { display: none; }
-        .ma-shortcut, .ma-validation, .ma-verified { padding: 20px; }
+        #ma-save { min-inline-size: 48px; height: 48px; padding-inline: 12px; }
+        #ma-save .mtrl-button__text, .ma-panel .ma-segments .mtrl-button__icon { display: none; }
+        .ma-panel .ma-segments .mtrl-button { font-size: 14px; }
+        .ma-shortcut, .ma-validation, .ma-verified { padding: 18px; }
+        .ma-shortcut > div { flex-basis: 150px; }
         .ma-about dl { grid-template-columns: 1fr; gap: 8px; }
-        .ma-panel .m3e-button-group__item { font-size: 14px; }
       }
       @media (prefers-reduced-motion: reduce) {
         .ma-options-page * { animation: none !important; transition: none !important; }
       }
     </style>
   </head>
-  <body class="ma-ui ma-options-page">
-    <main aria-labelledby="ma-title">
-      <m3e-list-detail-layout id="ma-options-layout" list-label="" detail-label="">
-        <nav slot="list" class="ma-options-nav">
-          <h1 id="ma-title" class="ma-brand" data-i18n="common.appName"></h1>
-          <button type="button" id="ma-toggle-rail" class="m3e-icon-button m3e-icon-button--standard" aria-expanded="true" aria-controls="ma-options-nav-list" data-i18n-aria-label="options.nav.toggle">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h13v2H3zm0 5h10v2H3zm0 5h13v2H3zm17-9 1.4 1.4-3.6 3.6 3.6 3.6L20 17l-5-5z"/></svg>
+  <body class="ma-ui ma-options-page" data-theme="expressive">
+    <div id="ma-options-loading"></div>
+    <main id="ma-options-layout" aria-labelledby="ma-title" hidden>
+      <div id="ma-options-list" class="ma-options-nav">
+        <header>
+          <h1 id="ma-title" class="ma-brand"><img src="icons/icon-48.png" width="32" height="32" alt="" /><span data-i18n="common.appName"></span></h1>
+          <button type="button" id="ma-toggle-rail" class="mtrl-icon-button mtrl-icon-button--standard" aria-expanded="true" aria-controls="ma-options-nav-list" data-i18n-aria-label="options.nav.toggle" data-i18n-title="options.nav.toggle">
+            <span class="mtrl-icon-button__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6h13v2H3zm0 5h10v2H3zm0 5h13v2H3zm17-9 1.4 1.4-3.6 3.6 3.6 3.6L20 17l-5-5z"/></svg></span>
           </button>
-          <div id="ma-options-loading"></div>
-          <m3e-list id="ma-options-nav-list" label="" selection-mode="single" disallow-empty-selection>
-            <div class="m3e-list-item" data-value="services">
-              <span class="m3e-list-item__leading"><span class="m3e-icon" aria-hidden="true">terminal</span></span>
-              <span class="m3e-list-item__content"><span class="m3e-list-item__headline" data-i18n="options.nav.services"></span></span>
-            </div>
-            <div class="m3e-list-item" data-value="editor">
-              <span class="m3e-list-item__leading"><span class="m3e-icon" aria-hidden="true">code</span></span>
-              <span class="m3e-list-item__content"><span class="m3e-list-item__headline" data-i18n="options.nav.editor"></span></span>
-            </div>
-            <div class="m3e-list-item" data-value="appearance">
-              <svg class="m3e-list-item__leading" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20c3.3 0 3.9-2.8 2.7-4.5-.6-.8-.3-1.5.7-1.5h2.1C21 16 22 13.4 22 11c0-5-4.8-9-10-9zm0 2c4.6 0 8 3.3 8 7 0 2-.8 3-2.5 3h-2.1c-2.6 0-4 2.4-2.4 4.6.6.8 0 1.4-1 1.4a8 8 0 1 1 0-16z"/><circle cx="7" cy="12" r="1.3"/><circle cx="10" cy="8" r="1.3"/><circle cx="15" cy="8" r="1.3"/><circle cx="17" cy="11.5" r="1.3"/></svg>
-              <span class="m3e-list-item__content"><span class="m3e-list-item__headline" data-i18n="options.nav.appearance"></span></span>
-            </div>
-            <div class="m3e-list-item" data-value="advanced">
-              <svg class="m3e-list-item__leading" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h9V3h2v6h-2V7H3zm13 0h5v2h-5zM3 11h3v2H3zm5-2h2v2h11v2H10v2H8zM3 17h11v2H3zm13-2h2v2h3v2h-3v2h-2z"/></svg>
-              <span class="m3e-list-item__content"><span class="m3e-list-item__headline" data-i18n="options.nav.advanced"></span></span>
-            </div>
-            <div class="m3e-list-item" data-value="state">
-              <svg class="m3e-list-item__leading" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></g></svg>
-              <span class="m3e-list-item__content"><span class="m3e-list-item__headline" data-i18n="options.nav.state"></span></span>
-            </div>
-          </m3e-list>
-          <footer>
-            <button id="ma-open-setup" class="m3e-button m3e-button--text" type="button" data-i18n-aria-label="options.openSetup">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h9v2H5v14h14v-7h2v9H3zM14 3h7v7h-2V6.4L10 15.4 8.6 14l9-9H14z"/></svg>
-              <span data-i18n="options.openSetup"></span>
+        </header>
+        <div id="ma-rail-slot"></div>
+        <footer>
+          <button id="ma-open-setup" class="mtrl-button mtrl-button--text mtrl-button--s" type="button" data-i18n-aria-label="options.openSetup" data-i18n-title="options.openSetup">
+            <span class="mtrl-button__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h9v2H5v14h14v-7h2v9H3zM14 3h7v7h-2V6.4L10 15.4 8.6 14l9-9H14z"/></svg></span>
+            <span class="mtrl-button__text" data-i18n="options.openSetup"></span>
+          </button>
+          <small class="ma-meta" id="ma-rail-build"></small>
+        </footer>
+      </div>
+      <div id="ma-options-detail" class="ma-options-detail">
+        <form id="ma-options-form" novalidate>
+          <header class="ma-detail-bar">
+            <button class="mtrl-icon-button mtrl-icon-button--standard" type="button" data-pane-navigate="back" data-i18n-aria-label="options.back">
+              <span class="mtrl-icon-button__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg></span>
             </button>
-            <small id="ma-rail-build"></small>
-          </footer>
-        </nav>
-        <div slot="detail" class="ma-options-detail">
-          <form id="ma-options-form" novalidate>
-            <header class="ma-detail-bar">
-              <button class="m3e-icon-button m3e-icon-button--standard" type="button" data-pane-navigate="back" data-i18n-aria-label="options.back">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
-              </button>
-              <h2 id="ma-panel-title" tabindex="-1"></h2>
-              <button id="ma-save" class="m3e-button m3e-button--size-m" type="submit" data-i18n-aria-label="options.saveShort">
-                <span class="m3e-icon" aria-hidden="true">check</span><span class="ma-save-label" data-i18n="options.saveShort"></span>
-              </button>
-            </header>
-            <div class="ma-panel-scroll">
-              <section class="ma-panel" data-panel="services">
-                <div class="ma-backend-grid">
+            <h2 id="ma-panel-title" tabindex="-1"></h2>
+            <button id="ma-save" class="mtrl-button mtrl-button--filled mtrl-button--m" type="submit" data-i18n-aria-label="options.saveShort">
+              <span class="ma-icon" aria-hidden="true">check</span><span class="mtrl-button__text" data-i18n="options.saveShort"></span>
+            </button>
+          </header>
+          <div class="ma-panel-scroll">
+            <section class="ma-panel" data-panel="services" aria-labelledby="ma-panel-title">
+              <div class="ma-backend-grid">
+                <div class="ma-stack">
+                  <h3 data-i18n="options.backend.label"></h3>
+                  <p data-i18n="options.backend.description"></p>
+                  <div class="ma-segments" id="ma-backend-group"></div>
+                  <p class="ma-help" data-i18n="options.backend.help"></p>
+                </div>
+                <div class="ma-validation">
+                  <span class="ma-seal" aria-hidden="true"><span class="ma-icon" id="ma-validation-icon"></span></span>
+                  <p id="ma-backend-validation" class="ma-title" role="status"></p>
+                  <div id="ma-validate-slot"></div>
+                </div>
+              </div>
+              <div class="ma-stack">
+                <h3 data-i18n="options.group.local"></h3>
+                <div id="ma-clangd-path-field"></div>
+              </div>
+              <div class="ma-shortcut ma-split-row">
+                <div><h3 data-i18n="options.nav.advanced"></h3><p class="ma-help" data-i18n="options.nav.advanced.help"></p></div>
+                <button type="button" data-section="advanced" class="mtrl-icon-button mtrl-icon-button--tonal" data-i18n-aria-label="options.nav.advanced">
+                  <span class="mtrl-icon-button__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 11h12.17l-5.59-5.59L12 4l8 8-8 8-1.41-1.41L16.17 13H4z"/></svg></span>
+                </button>
+              </div>
+            </section>
+            <section class="ma-panel" data-panel="editor" aria-labelledby="ma-panel-title" hidden>
+              <div class="ma-stack">
+                <h3 data-i18n="options.group.editor"></h3>
+                <div class="ma-fields">
                   <div class="ma-stack">
-                    <h3 data-i18n="options.backend.label"></h3>
-                    <p data-i18n="options.backend.description"></p>
-                    <m3e-button-group id="ma-backend-group" variant="connected" button-variant="tonal" size="m" selection-mode="single" disallow-empty-selection>
-                      <m3e-button-group-item icon="check" value="" data-i18n="options.backend.noneShort"></m3e-button-group-item>
-                      <m3e-button-group-item icon="check" value="wasm" data-i18n="options.backend.wasmShort"></m3e-button-group-item>
-                      <m3e-button-group-item icon="check" value="native" data-i18n="options.backend.nativeShort"></m3e-button-group-item>
-                    </m3e-button-group>
-                    <p class="ma-help" data-i18n="options.backend.help"></p>
+                    <div id="ma-editor-font-field"></div>
+                    <label class="ma-field">
+                      <span class="ma-field__label" data-i18n="options.editorTheme.label"></span>
+                      <span class="ma-icon" aria-hidden="true">code</span>
+                      <select id="ma-editor-theme"></select>
+                    </label>
+                    <div id="ma-editor-tab-size-field"></div>
                   </div>
-                  <div class="ma-validation">
-                    <span class="ma-seal" aria-hidden="true"><span class="m3e-icon" id="ma-validation-icon"></span></span>
-                    <p id="ma-backend-validation" class="ma-title" role="status"></p>
-                    <button id="ma-validate-backend" class="m3e-button m3e-button--outlined" type="button" disabled>
-                      <span class="m3e-icon" aria-hidden="true">sync</span><span id="ma-validate-label"></span>
-                    </button>
+                  <div id="ma-editor-preview">
+                    <div class="ma-preview-title"><strong><span class="ma-icon" aria-hidden="true">code</span>main.cpp</strong><span data-i18n="options.preview"></span></div>
+                    <pre></pre>
                   </div>
                 </div>
-                <div class="ma-stack">
-                  <h3 data-i18n="options.group.local"></h3>
-                  <p data-i18n="options.clangdPath.help" id="ma-path-help"></p>
-                  <label class="ma-field">
-                    <span class="ma-field__label" data-i18n="options.clangdPath.label"></span>
-                    <span class="m3e-icon" aria-hidden="true">terminal</span>
-                    <input id="ma-clangd-path" type="text" spellcheck="false" autocomplete="off" data-i18n-placeholder="options.clangdPath.placeholder" aria-describedby="ma-path-help" />
-                  </label>
+              </div>
+              <div class="ma-stack">
+                <h3 data-i18n="options.group.behavior"></h3>
+                <div class="ma-fields">
+                  <div id="ma-draft-save-delay-field"></div>
+                  <div id="ma-hidden-pause-field"></div>
                 </div>
-                <div class="ma-shortcut ma-split-row">
-                  <div><h3 data-i18n="options.nav.advanced"></h3><p data-i18n="options.nav.advanced.help"></p></div>
-                  <button type="button" data-section="advanced" class="m3e-icon-button m3e-icon-button--tonal" data-i18n-aria-label="options.nav.advanced">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h12.17l-5.59-5.59L12 4l8 8-8 8 1.41-1.41L16.17 13H4z"/></svg>
-                  </button>
+              </div>
+            </section>
+            <section class="ma-panel" data-panel="appearance" aria-labelledby="ma-panel-title" hidden>
+              <div class="ma-stack">
+                <h3 data-i18n="options.theme.label"></h3>
+                <p data-i18n="options.theme.help"></p>
+                <div class="ma-segments" id="ma-theme-group"></div>
+              </div>
+              <div class="ma-stack">
+                <h3 data-i18n="options.locale.label"></h3>
+                <p data-i18n="options.locale.help"></p>
+                <div class="ma-segments" id="ma-locale-group"></div>
+              </div>
+              <div class="ma-shortcut ma-split-row">
+                <div><h3 data-i18n="options.appearance.immediate"></h3><p class="ma-help" data-i18n="options.appearance.editor"></p></div>
+                <button class="mtrl-button mtrl-button--tonal mtrl-button--s" type="button" data-section="editor"><span class="ma-icon" aria-hidden="true">code</span><span class="mtrl-button__text" data-i18n="options.nav.editor"></span></button>
+              </div>
+            </section>
+            <section class="ma-panel" data-panel="advanced" aria-labelledby="ma-panel-title" hidden>
+              <div class="ma-stack"><h3 data-i18n="options.group.compiler"></h3><p data-i18n="options.compiler.help"></p></div>
+              <div id="ma-query-driver-field"></div>
+              <div id="ma-extra-includes-field"></div>
+            </section>
+            <section class="ma-panel" data-panel="state" aria-labelledby="ma-panel-title" hidden>
+              <div class="ma-verified ma-split-row">
+                <span class="ma-seal" aria-hidden="true"><span class="ma-icon" id="ma-state-icon"></span></span>
+                <div><p class="ma-title" id="ma-oobe-state"></p><p data-i18n="options.state.note"></p></div>
+                <button class="mtrl-button mtrl-button--outlined mtrl-button--s" type="button" data-section="services"><span class="ma-icon" aria-hidden="true">terminal</span><span class="mtrl-button__text" data-i18n="options.nav.services"></span></button>
+              </div>
+              <div class="ma-stack">
+                <h3 data-i18n="options.group.sites"></h3>
+                <div class="ma-split-row">
+                  <div><p id="ma-site-overrides"></p><p class="ma-help" data-i18n="options.state.overridesHelp"></p></div>
+                  <div id="ma-reset-slot"></div>
                 </div>
-              </section>
-              <section class="ma-panel" data-panel="editor" hidden>
-                <div class="ma-stack">
-                  <h3 data-i18n="options.group.editor"></h3>
-                  <div class="ma-fields">
-                    <div class="ma-stack">
-                      <div>
-                        <label class="ma-field">
-                          <span class="ma-field__label" data-i18n="options.editorFont.label"></span>
-                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h14v3h-5v12H8V8H2zm12 6h9v2h-3v7h-2v-7h-4z"/></svg>
-                          <input id="ma-editor-font" type="text" spellcheck="false" autocomplete="off" placeholder="monospace" aria-describedby="ma-font-help" />
-                        </label>
-                        <p class="ma-help" id="ma-font-help" data-i18n="options.editorFont.help"></p>
-                      </div>
-                      <label class="ma-field">
-                        <span class="ma-field__label" data-i18n="options.editorTheme.label"></span>
-                        <span class="m3e-icon" aria-hidden="true">code</span>
-                        <select id="ma-editor-theme"></select>
-                      </label>
-                      <div>
-                        <label class="ma-field">
-                          <span class="ma-field__label" data-i18n="options.tabSize.label"></span>
-                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v2H3zm8 5h10v2H11zm0 6h10v2H11zm-8 5h18v2H3zM3 8l5 4-5 4z"/></svg>
-                          <input id="ma-editor-tab-size" type="number" min="2" max="8" step="1" inputmode="numeric" aria-describedby="ma-tab-help" />
-                        </label>
-                        <p id="ma-tab-help" class="ma-help" data-i18n="options.tabSize.help"></p>
-                      </div>
-                    </div>
-                    <div id="ma-editor-preview">
-                      <div class="ma-preview-title"><strong>main.cpp</strong><span data-i18n="options.preview"></span></div>
-                      <pre></pre>
-                    </div>
-                  </div>
-                </div>
-                <div class="ma-stack">
-                  <h3 data-i18n="options.group.behavior"></h3>
-                  <div class="ma-fields">
-                    <div>
-                      <label class="ma-field">
-                        <span class="ma-field__label" data-i18n="options.draftSaveDelay.label"></span>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M3 3h14l4 4v14H3zm2 2v14h14V8l-3-3h-1v5H7V5zm4 0v3h4V5zm3 7a3 3 0 1 0 0 6 3 3 0 1 0 0-6z"/></svg>
-                        <input id="ma-draft-save-delay" type="number" min="0" max="10000" step="100" inputmode="numeric" aria-describedby="ma-draft-help" />
-                      </label>
-                      <p id="ma-draft-help" class="ma-help" data-i18n="options.draftSaveDelay.help"></p>
-                    </div>
-                    <div>
-                      <label class="ma-field">
-                        <span class="ma-field__label" data-i18n="options.hiddenPause.label"></span>
-                        <span class="m3e-icon" aria-hidden="true">pause</span>
-                        <input id="ma-hidden-pause" type="number" min="1000" max="86400000" step="1000" inputmode="numeric" aria-describedby="ma-pause-help" />
-                      </label>
-                      <p id="ma-pause-help" class="ma-help" data-i18n="options.hiddenPause.help"></p>
-                    </div>
-                  </div>
-                </div>
-              </section>
-              <section class="ma-panel" data-panel="appearance" hidden>
-                <div class="ma-stack">
-                  <h3 data-i18n="options.theme.label"></h3>
-                  <p data-i18n="options.theme.help"></p>
-                  <m3e-button-group id="ma-theme-group" variant="connected" button-variant="tonal" size="m" selection-mode="single" disallow-empty-selection>
-                    <m3e-button-group-item icon="check" value="system" data-i18n="options.theme.system"></m3e-button-group-item>
-                    <m3e-button-group-item icon="check" value="light" data-i18n="options.theme.light"></m3e-button-group-item>
-                    <m3e-button-group-item icon="check" value="dark" data-i18n="options.theme.dark"></m3e-button-group-item>
-                  </m3e-button-group>
-                </div>
-                <div class="ma-stack">
-                  <h3 data-i18n="options.locale.label"></h3>
-                  <p data-i18n="options.locale.help"></p>
-                  <m3e-button-group id="ma-locale-group" variant="connected" button-variant="tonal" size="m" selection-mode="single" disallow-empty-selection>
-                    <m3e-button-group-item icon="check" value="auto" data-i18n="options.locale.auto"></m3e-button-group-item>
-                    <m3e-button-group-item icon="check" value="zh-CN" data-i18n="options.locale.zh"></m3e-button-group-item>
-                    <m3e-button-group-item icon="check" value="en" data-i18n="options.locale.en"></m3e-button-group-item>
-                  </m3e-button-group>
-                </div>
-                <div class="ma-shortcut ma-split-row">
-                  <div><h3 data-i18n="options.appearance.immediate"></h3><p data-i18n="options.appearance.editor"></p></div>
-                  <button class="m3e-button m3e-button--tonal" type="button" data-section="editor"><span class="m3e-icon" aria-hidden="true">code</span><span data-i18n="options.nav.editor"></span></button>
-                </div>
-              </section>
-              <section class="ma-panel" data-panel="advanced" hidden>
-                <div class="ma-stack"><h3 data-i18n="options.group.compiler"></h3><p data-i18n="options.compiler.help"></p></div>
-                <div class="ma-stack">
-                  <label class="ma-multiline"><span data-i18n="options.queryDriver.label"></span>
-                    <textarea id="ma-query-driver" rows="3" spellcheck="false" data-i18n-placeholder="options.queryDriver.placeholder" aria-describedby="ma-driver-help"></textarea>
-                  </label>
-                  <p class="ma-help" id="ma-driver-help" data-i18n="options.queryDriver.help"></p>
-                </div>
-                <div class="ma-stack">
-                  <label class="ma-multiline"><span data-i18n="options.extraIncludes.label"></span>
-                    <textarea id="ma-extra-includes" rows="3" spellcheck="false" data-i18n-placeholder="options.extraIncludes.placeholder" aria-describedby="ma-includes-help"></textarea>
-                  </label>
-                  <p class="ma-help" id="ma-includes-help" data-i18n="options.extraIncludes.help"></p>
-                </div>
-              </section>
-              <section class="ma-panel" data-panel="state" hidden>
-                <div class="ma-verified ma-split-row">
-                  <span class="ma-seal" aria-hidden="true"><span class="m3e-icon" id="ma-state-icon"></span></span>
-                  <div><p class="ma-title" id="ma-oobe-state"></p><p data-i18n="options.state.note"></p></div>
-                  <button class="m3e-button m3e-button--outlined" type="button" data-section="services"><span class="m3e-icon" aria-hidden="true">terminal</span><span data-i18n="options.nav.services"></span></button>
-                </div>
-                <div class="ma-stack">
-                  <h3 data-i18n="options.group.sites"></h3>
-                  <div class="ma-split-row">
-                    <div><p id="ma-site-overrides"></p><p class="ma-help" data-i18n="options.state.overridesHelp"></p></div>
-                    <button id="ma-reset-sites" class="m3e-button m3e-button--outlined" type="button"><span class="m3e-icon" aria-hidden="true">restart_alt</span><span data-i18n="options.resetSites"></span></button>
-                  </div>
-                </div>
-                <div class="ma-stack ma-about">
-                  <h3 data-i18n="options.group.about"></h3>
-                  <dl>
-                    <dt data-i18n="common.extensionId"></dt><dd><code id="ma-extension-id"></code></dd>
-                    <dt data-i18n="options.build"></dt><dd id="ma-build-mode"></dd>
-                  </dl>
-                </div>
-              </section>
-            </div>
-            <div id="ma-options-status" class="ma-status" role="status" hidden></div>
-          </form>
-        </div>
-      </m3e-list-detail-layout>
+              </div>
+              <div class="ma-stack ma-about">
+                <h3 data-i18n="options.group.about"></h3>
+                <dl>
+                  <dt data-i18n="common.extensionId"></dt><dd><code id="ma-extension-id"></code></dd>
+                  <dt data-i18n="options.build"></dt><dd id="ma-build-mode"></dd>
+                </dl>
+              </div>
+            </section>
+          </div>
+          <div id="ma-options-status" class="ma-status" role="status" hidden></div>
+        </form>
+      </div>
     </main>
-    <dialog id="ma-confirm-reset" aria-labelledby="ma-reset-title" aria-describedby="ma-reset-description">
-      <h2 id="ma-reset-title" data-i18n="options.resetSites"></h2>
-      <p id="ma-reset-description" data-i18n="options.state.overridesHelp"></p>
-      <form method="dialog" class="ma-actions ma-actions--end">
-        <button class="m3e-button m3e-button--text" value="cancel" autofocus data-i18n="common.cancel"></button>
-        <button class="m3e-button" value="reset" data-i18n="common.confirm"></button>
-      </form>
-    </dialog>
     <script type="module" src="options.js"></script>
   </body>
 </html>

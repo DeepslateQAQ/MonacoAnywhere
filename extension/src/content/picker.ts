@@ -40,7 +40,9 @@ import {
   type Standard
 } from "../profiles/types.js";
 import themeCss from "../ui/theme.css?inline";
-import { applyEditorThemeAccent } from "../ui/editor-accent.js";
+import createButton, { type ButtonComponent } from "material/components/button";
+import createCard from "material/components/card";
+import { applyUiTheme, stopFollowingSystem } from "../ui/editor-accent.js";
 
 const PICKER_HOST_ID = "monacoanywhere-generic-picker";
 const MAX_SELECTOR_LENGTH = 512;
@@ -428,13 +430,17 @@ const PICKER_LAYOUT_CSS = `
 .highlight {
   position: fixed;
   z-index: 2147483000;
-  outline: 2px solid var(--m3e-sys-color-primary);
+  outline: 2px solid var(--mtrl-sys-color-primary);
   pointer-events: none;
 }
 .badge {
   position: fixed;
   z-index: 2147483001;
   max-inline-size: min(520px, calc(100vw - 16px));
+  padding: 3px 10px;
+  border-radius: var(--mtrl-sys-shape-corner-small);
+  background: var(--mtrl-sys-color-inverse-surface);
+  color: var(--mtrl-sys-color-inverse-on-surface);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -472,7 +478,10 @@ const PICKER_LAYOUT_CSS = `
   transform: translateX(-50%);
 }
 .rows { display: grid; gap: 16px; }
-.option-field { min-inline-size: 0; }
+.option-field { display: grid; gap: 4px; min-inline-size: 0; }
+.option-field .ma-field { grid-template-columns: minmax(0, 1fr); }
+.option-field .ma-field > * { grid-column: 1; }
+.error { color: var(--mtrl-sys-color-error); }
 .option-id { overflow-wrap: anywhere; }
 .standard-select { appearance: auto; }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
@@ -506,21 +515,6 @@ function makeElement<K extends keyof HTMLElementTagNameMap>(
     node.textContent = text;
   }
   return node;
-}
-
-function makeButton(
-  doc: Document,
-  text: string,
-  primary = false
-): HTMLButtonElement {
-  const button = makeElement(
-    doc,
-    "button",
-    `m3e-button m3e-button--size-s${primary ? "" : " m3e-button--text"}`,
-    text
-  );
-  button.type = "button";
-  return button;
 }
 
 /**
@@ -585,32 +579,29 @@ export function openGenericPicker(
   const style = pageDocument.createElement("style");
   style.textContent = `${themeCss}\n${PICKER_LAYOUT_CSS}`;
   const layer = makeElement(pageDocument, "div", "ma-ui layer");
-  if (options.theme && options.theme !== "system") {
-    layer.dataset.theme = options.theme;
-  }
   const highlight = makeElement(pageDocument, "div", "highlight");
   highlight.hidden = true;
-  const badge = makeElement(pageDocument, "div", "m3e-tooltip badge");
+  const badge = makeElement(pageDocument, "div", "badge");
   badge.hidden = true;
 
-  const bar = makeElement(
-    pageDocument,
-    "div",
-    "m3e-card m3e-card--elevated bar"
-  );
+  const buttons: ButtonComponent[] = [];
+  const makeButton = (text: string, primary = false): HTMLButtonElement => {
+    const button = createButton({ text, variant: primary ? "filled" : "text" });
+    buttons.push(button);
+    return button.element;
+  };
+  const toolbar = createCard({ variant: "elevated", class: "bar" });
+  const bar = toolbar.element;
   const title = makeElement(pageDocument, "h3", "title", strings.title);
   const hint = makeElement(pageDocument, "div", "hint", strings.selectEditor);
   hint.setAttribute("aria-live", "polite");
-  const skipButton = makeButton(pageDocument, strings.skipLanguage);
+  const skipButton = makeButton(strings.skipLanguage);
   skipButton.hidden = true;
-  const cancelButton = makeButton(pageDocument, strings.cancel);
+  const cancelButton = makeButton(strings.cancel);
   bar.append(title, hint, skipButton, cancelButton);
 
-  const panel = makeElement(
-    pageDocument,
-    "div",
-    "m3e-card m3e-card--elevated panel"
-  );
+  const mapping = createCard({ variant: "elevated", class: "panel" });
+  const panel = mapping.element;
   panel.hidden = true;
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-label", strings.title);
@@ -618,7 +609,7 @@ export function openGenericPicker(
   layer.append(highlight, badge, bar, panel);
   shadow.append(style, layer);
   pageDocument.documentElement.append(host);
-  applyEditorThemeAccent(layer, options.editorTheme ?? null);
+  applyUiTheme(layer, options.theme ?? null, options.editorTheme ?? null);
 
   let step: "editor" | "language" | "mapping" = "editor";
   let hovered: Element | null = null;
@@ -643,6 +634,10 @@ export function openGenericPicker(
     }
     settled = true;
     detachListeners();
+    stopFollowingSystem(layer);
+    for (const button of buttons) button.destroy();
+    toolbar.destroy();
+    mapping.destroy();
     host.remove();
     if (
       previousFocus instanceof HTMLElement &&
@@ -812,27 +807,12 @@ export function openGenericPicker(
     const selects = new Map<string, HTMLSelectElement>();
     const rows = makeElement(pageDocument, "div", "rows");
     for (const option of language.options) {
-      const label = makeElement(
-        pageDocument,
-        "label",
-        "m3e-text-field m3e-text-field--outlined m3e-text-field--label-above option-field"
-      );
+      const row = makeElement(pageDocument, "div", "option-field");
+      const label = makeElement(pageDocument, "label", "ma-field");
       const labelText = makeElement(
-        pageDocument,
-        "span",
-        "m3e-text-field__label",
-        option.label || option.id
+        pageDocument, "span", "ma-field__label", option.label || option.id
       );
-      const container = makeElement(
-        pageDocument,
-        "span",
-        "m3e-text-field__container"
-      );
-      const select = makeElement(
-        pageDocument,
-        "select",
-        "m3e-text-field__input standard-select"
-      );
+      const select = makeElement(pageDocument, "select", "standard-select");
       for (const choice of STANDARD_MAPPING_CHOICES) {
         const element = makeElement(
           pageDocument,
@@ -849,30 +829,13 @@ export function openGenericPicker(
         "aria-label",
         `${option.label || option.id}: ${strings.mapLanguages}`
       );
-      container.append(
-        select,
-        makeElement(pageDocument, "span", "m3e-text-field__outline")
-      );
-      const supporting = makeElement(
-        pageDocument,
-        "span",
-        "m3e-text-field__supporting"
-      );
-      const supportingText = makeElement(
-        pageDocument,
-        "span",
-        "m3e-text-field__supporting-text"
-      );
-      supportingText.append(
-        makeElement(pageDocument, "code", "option-id", option.id)
-      );
-      if (option.disabled) {
-        supportingText.append(" · disabled");
-      }
-      supporting.append(supportingText);
-      label.append(labelText, container, supporting);
+      const supporting = makeElement(pageDocument, "span", "ma-hint");
+      supporting.append(makeElement(pageDocument, "code", "option-id", option.id));
+      if (option.disabled) supporting.append(" · disabled");
+      label.append(labelText, select);
+      row.append(label, supporting);
       selects.set(option.id, select);
-      rows.append(label);
+      rows.append(row);
     }
 
     if (language.options.length === 0) {
@@ -882,7 +845,7 @@ export function openGenericPicker(
     }
 
     const actions = makeElement(pageDocument, "div", "actions");
-    const confirm = makeButton(pageDocument, strings.confirm, true);
+    const confirm = makeButton(strings.confirm, true);
     confirm.addEventListener("click", () => {
       const languageMap: Record<string, Standard | null> = {};
       for (const option of language.options) {

@@ -23,9 +23,10 @@ future release artifacts must carry their notices; they are not present in
 | `css-tree` (build-time CSS parser; not bundled at runtime) | 3.2.1 | MIT | https://github.com/csstree/csstree |
 | `github.com/coder/websocket` (native host) | 1.8.14 | MIT | https://github.com/coder/websocket |
 | `golang.org/x/sys` (native host) | 0.50.0 | BSD-3-Clause | https://go.googlesource.com/sys |
-| M3E packages (`@kyralabs/m3e-css`, `@kyralabs/m3e-tokens`, `@kyralabs/m3e-elements`) | 1.8.0 | Apache-2.0 | https://github.com/kyra-labs/m3exp-web |
+| Material 3 Expressive (`material`) | 3.23.24 | MIT | https://md3.io · https://github.com/floor/material |
+| Vendored Google Sans Flex font-face stylesheet (`@kyralabs/m3e-tokens`) | 1.8.0 | Apache-2.0 | https://github.com/kyra-labs/m3exp-web |
 | Google Sans Flex | 5.000, source commit `bd8f81ddb5c74d5c8897b36ad88b440266245103` | SIL Open Font License 1.1 | https://github.com/google/fonts/tree/bd8f81ddb5c74d5c8897b36ad88b440266245103/ofl/googlesansflex |
-| Material Symbols Rounded | locally pinned 11-glyph subset | Apache-2.0 | https://github.com/google/material-design-icons |
+| Material Symbols Rounded | locally pinned 15-glyph subset | Apache-2.0 | https://github.com/google/material-design-icons |
 | LLVM / clang / clangd (WASM engine and toolchain data) | LLVM 23.1.1 build base | Apache-2.0 WITH LLVM-exception | https://llvm.org/ · https://github.com/llvm/llvm-project |
 | Emscripten runtime and generated JavaScript glue | 6.0.9 build base | MIT and University of Illinois/NCSA Open Source License (dual) | https://emscripten.org/ · https://github.com/emscripten-core/emscripten |
 | GNU libstdc++ headers (toolchain data packs) | GCC toolchain matching the pack | GPL-3.0-or-later WITH GCC-exception-3.1 | https://gcc.gnu.org/onlinedocs/libstdc++/manual/license.html |
@@ -51,6 +52,8 @@ documented in `extension/fonts/PROVENANCE.txt`.
 - VS Code language server node packages: Copyright (c) Microsoft Corporation.
 - `vscode-ws-jsonrpc`: Copyright 2018 - present TypeFox GmbH.
 - `monaco-languageserver-types`: Copyright © 2023 Remco Haszing.
+- `material` is copyright (c) 2025 floor. Its bundled Material Symbols and other
+  third-party contributions are listed in `extension/licenses/material/NOTICE`.
 - Google Sans Flex: Copyright 2015 The Google Sans Flex Authors
   (https://github.com/googlefonts/googlesans-flex).
 - LLVM, Emscripten, GNU libstdc++, glibc, and Linux UAPI notices are retained
@@ -86,7 +89,7 @@ SOFTWARE.
 
 ## Apache License 2.0
 
-The M3E packages and the LLVM project are licensed under the Apache License,
+The vendored font stylesheet and the LLVM project are licensed under the Apache License,
 Version 2.0. The full Apache-2.0 text is available at
 https://www.apache.org/licenses/LICENSE-2.0 and is included in each upstream
 package distribution. The LLVM project adds the LLVM Exceptions; the complete

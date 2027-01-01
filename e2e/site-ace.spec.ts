@@ -438,7 +438,19 @@ test("runs an AtCoder self-test through the custom test service", async () => {
     await frame.locator('[data-selftest-action="run"]').click();
     const status = frame.locator("#ma-selftest-status");
     await expect(status).toHaveAttribute("data-verdict", "accepted", { timeout: 20_000 });
-    await expect(status).toHaveCSS("color", "rgb(82, 196, 26)");
+    // Verdict colors adapt to the active Material palette and contrast mode.
+    const colors = await status.evaluate((node) => {
+      const style = getComputedStyle(node);
+      const role = (name: string) => {
+        const hex = style.getPropertyValue(`--mtrl-sys-color-${name}`).trim();
+        if (!/^#[\da-f]{6}$/i.test(hex)) throw new Error(`Missing color for ${name}`);
+        const rgb = hex.slice(1).match(/../g)!.map((channel) => parseInt(channel, 16));
+        return `rgb(${rgb.join(", ")})`;
+      };
+      return { success: role("success"), error: role("error"), warning: role("warning") };
+    });
+    expect(new Set(Object.values(colors)).size).toBe(3);
+    await expect(status).toHaveCSS("color", colors.success);
     await expect.poll(() => selfTestLine(frame, "output")).toBe("3");
     // Nothing to mark when the output matches.
     await expect(frame.locator(".ma-selftest-line-mismatch")).toHaveCount(0);
@@ -456,7 +468,7 @@ test("runs an AtCoder self-test through the custom test service", async () => {
     await page.keyboard.type("4");
     await frame.locator('[data-selftest-action="run"]').click();
     await expect(status).toHaveAttribute("data-verdict", "wrong-answer", { timeout: 20_000 });
-    await expect(status).toHaveCSS("color", "rgb(231, 76, 60)");
+    await expect(status).toHaveCSS("color", colors.error);
     // Both sides mark the line that disagrees, so the mistake is visible.
     await expect(
       frame.locator("#ma-selftest-expected .ma-selftest-line-mismatch")
@@ -483,7 +495,7 @@ test("runs an AtCoder self-test through the custom test service", async () => {
     await page.keyboard.insertText("int main(){ this is not cpp }");
     await frame.locator('[data-selftest-action="run"]').click();
     await expect(status).toHaveAttribute("data-verdict", "compile-error", { timeout: 20_000 });
-    await expect(status).toHaveCSS("color", "rgb(250, 219, 20)");
+    await expect(status).toHaveCSS("color", colors.warning);
     await expect.poll(() => selfTestLine(frame, "output")).toContain("main.cpp:1:13: error");
     expect(postedBodies).toHaveLength(4);
     expect(postedBodies[3]?.get("sourceCode")).toBe("int main(){ this is not cpp }");
@@ -501,8 +513,8 @@ test("runs an AtCoder self-test through the custom test service", async () => {
     const chipTwo = frame.locator('[data-sample-index="2"]');
     await expect(chipOne).toHaveAttribute("data-verdict", "accepted", { timeout: 20_000 });
     await expect(chipTwo).toHaveAttribute("data-verdict", "wrong-answer", { timeout: 20_000 });
-    await expect(chipOne).toHaveCSS("color", "rgb(82, 196, 26)");
-    await expect(chipTwo).toHaveCSS("color", "rgb(231, 76, 60)");
+    await expect(chipOne).toHaveCSS("color", colors.success);
+    await expect(chipTwo).toHaveCSS("color", colors.error);
     await expect(status).toHaveAttribute("data-verdict", "wrong-answer");
     await expect.poll(() => selfTestLine(frame, "input")).toBe("10 20");
     await expect.poll(() => selfTestLine(frame, "expected")).toBe("30");

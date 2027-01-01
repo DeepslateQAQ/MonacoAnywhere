@@ -1,6 +1,6 @@
 {
   "$comment": "License and notice texts vendored byte-for-byte from the installed packages listed below. Hashes are SHA-256 of the vendored files. Font/OFL and Material Symbols licenses already live under extension/fonts and extension/icons respectively and are not duplicated here.",
-  "generatedAt": "2026-11-21",
+  "generatedAt": "2027-01-01",
   "packages": [
     {
       "package": "monaco-editor",
@@ -136,28 +136,27 @@
       "note": "Transitive runtime dependency of monaco-languageserver-types; resolved version 3.2.0 in the pnpm store, as installed by pnpm 12.9.0."
     },
     {
-      "package": "@kyralabs/m3e-css",
-      "version": "1.8.0",
-      "license": "Apache-2.0",
+      "package": "material",
+      "version": "3.23.24",
+      "license": "MIT",
       "repository": {
         "type": "git",
-        "url": "https://github.com/kyra-labs/m3exp-web",
-        "directory": "packages/m3e-css"
+        "url": "https://github.com/floor/material"
       },
-      "homepage": "https://github.com/kyra-labs/m3exp-web/tree/main/packages/m3e-css#readme",
-      "installedPath": "node_modules/@kyralabs/m3e-css",
+      "homepage": "https://md3.io",
+      "installedPath": "node_modules/material",
       "files": [
         {
-          "path": "kyralabs-m3e-css/LICENSE",
+          "path": "material/LICENSE",
           "upstreamFile": "LICENSE",
-          "bytes": 11357,
-          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+          "bytes": 1062,
+          "sha256": "1e5cce00163ac718efb32b03940de473442c0d5867068093fc98cd22b5df0c9d"
         },
         {
-          "path": "kyralabs-m3e-css/NOTICE",
+          "path": "material/NOTICE",
           "upstreamFile": "NOTICE",
-          "bytes": 4245,
-          "sha256": "47b57d292ef25d00f077635054b6d5a9765d3874fc827443baedc78f54f2fed7"
+          "bytes": 13553,
+          "sha256": "c703e8326a9c0b91822cfe4fec980d71fde7e6630fd8741c2105e0f2cb2d2b66"
         }
       ]
     },
@@ -171,7 +170,7 @@
         "directory": "packages/m3e-tokens"
       },
       "homepage": "https://github.com/kyra-labs/m3exp-web/tree/main/packages/m3e-tokens#readme",
-      "installedPath": "node_modules/@kyralabs/m3e-tokens",
+      "vendoredAssets": "../fonts/PROVENANCE.txt",
       "files": [
         {
           "path": "kyralabs-m3e-tokens/LICENSE",
@@ -181,32 +180,6 @@
         },
         {
           "path": "kyralabs-m3e-tokens/NOTICE",
-          "upstreamFile": "NOTICE",
-          "bytes": 4245,
-          "sha256": "47b57d292ef25d00f077635054b6d5a9765d3874fc827443baedc78f54f2fed7"
-        }
-      ]
-    },
-    {
-      "package": "@kyralabs/m3e-elements",
-      "version": "1.8.0",
-      "license": "Apache-2.0",
-      "repository": {
-        "type": "git",
-        "url": "https://github.com/kyra-labs/m3exp-web",
-        "directory": "packages/m3e-elements"
-      },
-      "homepage": "https://github.com/kyra-labs/m3exp-web/tree/main/packages/m3e-elements#readme",
-      "installedPath": "node_modules/@kyralabs/m3e-elements",
-      "files": [
-        {
-          "path": "kyralabs-m3e-elements/LICENSE",
-          "upstreamFile": "LICENSE",
-          "bytes": 11357,
-          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
-        },
-        {
-          "path": "kyralabs-m3e-elements/NOTICE",
           "upstreamFile": "NOTICE",
           "bytes": 4245,
           "sha256": "47b57d292ef25d00f077635054b6d5a9765d3874fc827443baedc78f54f2fed7"

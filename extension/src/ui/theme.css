@@ -1,159 +1,111 @@
-/*
- * MonacoAnywhere shared Material 3 Expressive theme.
- *
- * Import order is deliberate: self-hosted font faces first, then reference
- * tokens, then the light/dark theme tokens, then the Material Symbols subset,
- * then the component CSS used by the extension UI.
- *
- * The build scopes this stylesheet to the extension UI (`.ma-ui` / a shadow
- * root) and rewrites the local font URLs to chrome-extension:// URLs. Nothing
- * here may be applied to Monaco's own DOM.
- *
- * Fonts are vendored from @kyralabs/m3e-tokens 1.8.0 into extension/fonts and
- * extension/icons; see extension/fonts/PROVENANCE.txt and
- * extension/icons/PROVENANCE.txt. There are no remote @import rules.
- *
- * Build contract: keep extension/fonts in the package and rewrite every
- * url("...woff2") to a chrome-extension:// URL (or an absolute extension-root
- * /fonts/ URL) in shadow-root strings. Page origins must never resolve these
- * relative paths.
- *
- * Theme selection: the entry sets data-theme="light" or data-theme="dark" on
- * the document root for an explicit choice; omitting it (or using
- * data-theme="system") follows prefers-color-scheme. These are the selectors
- * authored by @kyralabs/m3e-tokens/theme.css.
- *
- * Scoping note: the :root token blocks from tokens.css, theme.css and
- * material-symbols.css must land on the UI scope root (:scope / :host(.ma-ui)),
- * not on a descendant. The component classes can then be prefixed normally.
- */
+/* These are the standalone factory styles. The build scopes each sheet to
+ * .ma-ui, including roots in isolated-world shadow trees, and resolves fonts
+ * against the extension origin. No library reset enters Monaco. */
 @import "../../fonts/fonts.css";
-@import "@kyralabs/m3e-tokens/tokens.css";
-@import "@kyralabs/m3e-tokens/theme.css";
 @import "../../icons/material-symbols.css";
+@import "material/styles/base";
+@import "material/styles/typography";
+@import "material/themes/expressive" layer(mtrl.theme);
+@import "material/styles/progress";
+@import "material/styles/button";
+@import "material/styles/icon-button";
+@import "material/styles/button-group";
+@import "material/styles/radios";
+@import "material/styles/card";
+@import "material/styles/badge";
+@import "material/styles/divider";
+@import "material/styles/dialog";
+@import "material/styles/snackbar";
+@import "material/styles/fab";
+@import "material/styles/loading-indicator";
 
-/* Shared bases required by the component classes below. */
-@import "@kyralabs/m3e-css/state-layer.css";
-@import "@kyralabs/m3e-css/focus-ring.css";
-@import "@kyralabs/m3e-css/icon.css";
-
-/* Components used by the extension surfaces. */
-@import "@kyralabs/m3e-css/button.css";
-@import "@kyralabs/m3e-css/button-group.css";
-@import "@kyralabs/m3e-css/icon-button.css";
-@import "@kyralabs/m3e-css/text-field.css";
-@import "@kyralabs/m3e-css/radio-button.css";
-@import "@kyralabs/m3e-css/switch.css";
-@import "@kyralabs/m3e-css/dialog.css";
-@import "@kyralabs/m3e-css/snackbar.css";
-@import "@kyralabs/m3e-css/tooltip.css";
-@import "@kyralabs/m3e-css/linear-progress.css";
-@import "@kyralabs/m3e-css/card.css";
-@import "@kyralabs/m3e-css/divider.css";
-@import "@kyralabs/m3e-css/fab.css";
-@import "@kyralabs/m3e-css/list.css";
-@import "@kyralabs/m3e-css/layout.css";
-@import "@kyralabs/m3e-css/loading-indicator.css";
-
-/*
- * Everything below is extension-only layout. Selectors stay under
- * :where(.ma-ui) so they can neither collide with Monaco nor leak into an OJ
- * page that hosts the shadow-root toolbar.
- */
-
-:where(.ma-ui) {
+.ma-ui {
+  --mtrl-ref-typeface-plain: "Google Sans Flex", "Google Sans Flex Fallback", system-ui, sans-serif;
+  --mtrl-ref-typeface-brand: var(--mtrl-ref-typeface-plain);
   box-sizing: border-box;
-  color: var(--m3e-sys-color-on-background);
-  font-family: var(--m3e-ref-typeface-plain);
-  font-size: var(--m3e-sys-typescale-body-medium-size);
-  font-weight: var(--m3e-sys-typescale-body-medium-weight);
-  line-height: var(--m3e-sys-typescale-body-medium-line-height);
-  letter-spacing: var(--m3e-sys-typescale-body-medium-tracking);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
-
-:where(body.ma-ui),
-:where(.ma-ui).ma-page {
-  margin: 0;
-  min-block-size: 100%;
-  background-color: var(--m3e-sys-color-background);
-}
-
-:where(.ma-ui[data-theme="light"]) {
   color-scheme: light;
+  color: var(--mtrl-sys-color-on-surface);
+  font-family: var(--mtrl-ref-typeface-plain);
+  font-size: var(--mtrl-sys-typescale-body-medium-font-size);
+  line-height: var(--mtrl-sys-typescale-body-medium-line-height);
+  font-weight: var(--mtrl-sys-typescale-body-medium-font-weight);
+  -webkit-font-smoothing: antialiased;
 }
 
-:where(.ma-ui[data-theme="dark"]) {
+.ma-ui[data-theme-mode="dark"] {
   color-scheme: dark;
+  --ma-primary-lightness: 0.82;
 }
 
-:where(.ma-ui) *,
-:where(.ma-ui) *::before,
-:where(.ma-ui) *::after {
-  box-sizing: border-box;
+/* Keep the editor's hue recognizable on either surface. Only the accent
+ * families change. The package supplies all surfaces and high-contrast roles. */
+@media not (prefers-contrast: more) {
+  .ma-ui[data-editor-theme][data-theme-mode] {
+    --mtrl-sys-color-primary: oklch(from var(--ma-editor-accent) var(--ma-primary-lightness, 0.44) min(c, 0.18) h);
+    --mtrl-sys-color-on-primary: light-dark(white, #101116);
+    --mtrl-sys-color-primary-container: color-mix(in oklab, var(--ma-editor-accent) 22%, var(--mtrl-sys-color-surface));
+    --mtrl-sys-color-on-primary-container: var(--mtrl-sys-color-on-surface);
+    --mtrl-sys-color-secondary: color-mix(in oklab, var(--mtrl-sys-color-primary) 70%, var(--mtrl-sys-color-on-surface));
+    --mtrl-sys-color-on-secondary: var(--mtrl-sys-color-on-primary);
+    --mtrl-sys-color-secondary-container: color-mix(in oklab, var(--ma-editor-accent) 14%, var(--mtrl-sys-color-surface));
+    --mtrl-sys-color-on-secondary-container: var(--mtrl-sys-color-on-surface);
+    --mtrl-sys-color-tertiary: oklch(from var(--mtrl-sys-color-primary) l c calc(h + 50));
+    --mtrl-sys-color-on-tertiary: var(--mtrl-sys-color-on-primary);
+    --mtrl-sys-color-tertiary-container: color-mix(in oklab, var(--mtrl-sys-color-tertiary) 18%, var(--mtrl-sys-color-surface));
+    --mtrl-sys-color-on-tertiary-container: var(--mtrl-sys-color-on-surface);
+  }
 }
 
-:where(.ma-ui) [hidden] {
-  display: none !important;
-}
-
-/* The native top-layer dialog stays transparent; M3E paints the surface. */
-:where(.ma-ui).ma-dialog {
-  background-color: transparent;
-  color: var(--m3e-sys-color-on-surface);
-}
-
-:where(.ma-ui) :is(h1, h2, h3, h4) {
+:where(body.ma-ui) {
   margin: 0;
-  color: var(--m3e-sys-color-on-surface);
-  font-family: var(--m3e-ref-typeface-brand);
+  background: var(--mtrl-sys-color-surface);
 }
 
-:where(.ma-ui) h1 {
-  font-size: var(--m3e-sys-typescale-headline-small-size);
-  font-weight: var(--m3e-sys-typescale-headline-small-weight);
-  line-height: var(--m3e-sys-typescale-headline-small-line-height);
-  letter-spacing: var(--m3e-sys-typescale-headline-small-tracking);
+@scope (.ma-ui) to (.monaco-editor, .monaco-diff-editor) {
+  [hidden] { display: none !important; }
+  :where(h1, h2, h3, h4, p) { margin: 0; }
+  a { color: var(--mtrl-sys-color-primary); text-underline-offset: 0.15em; }
+  code, pre { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; }
+  code {
+    padding: 0.05em 0.35em;
+    border-radius: var(--mtrl-sys-shape-corner-extra-small);
+    background: var(--mtrl-sys-color-surface-container-high);
+    color: var(--mtrl-sys-color-on-surface);
+    font-size: 0.92em;
+  }
+  fieldset {
+    border: 0;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+  }
+  legend {
+    margin-block-end: 8px;
+    padding: 0;
+    color: var(--mtrl-sys-color-on-surface);
+    font-size: var(--mtrl-sys-typescale-title-small-font-size);
+    font-weight: var(--mtrl-sys-typescale-title-small-font-weight);
+  }
+  .mtrl-button > .ma-icon { font-size: 20px; }
+  .mtrl-snackbar { pointer-events: auto; }
+  .mtrl-snackbar__text { -webkit-line-clamp: unset; }
+  dialog.ma-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .ma-dialog > .mtrl-dialog__content { min-block-size: 0; overflow-y: auto; }
+  dialog.ma-dialog--conflict {
+    width: min(1400px, 100% - 32px);
+    height: min(1050px, 100% - 32px);
+    max-width: none;
+    max-height: none;
+    margin: auto;
+  }
+  .ma-dialog--conflict > .mtrl-dialog__content { flex: 1; }
 }
 
-:where(.ma-ui) h2 {
-  font-size: var(--m3e-sys-typescale-title-large-size);
-  font-weight: var(--m3e-sys-typescale-title-large-weight);
-  line-height: var(--m3e-sys-typescale-title-large-line-height);
-  letter-spacing: var(--m3e-sys-typescale-title-large-tracking);
-}
-
-:where(.ma-ui) h3 {
-  font-size: var(--m3e-sys-typescale-title-medium-size);
-  font-weight: var(--m3e-sys-typescale-title-medium-weight);
-  line-height: var(--m3e-sys-typescale-title-medium-line-height);
-  letter-spacing: var(--m3e-sys-typescale-title-medium-tracking);
-}
-
-:where(.ma-ui) p {
-  margin: 0;
-}
-
-:where(.ma-ui) a {
-  color: var(--m3e-sys-color-primary);
-  text-underline-offset: 0.15em;
-}
-
-:where(.ma-ui) code,
-:where(.ma-ui) pre {
-  font-family: var(--m3e-ref-typeface-mono, ui-monospace, "SFMono-Regular", Consolas, monospace);
-}
-
-:where(.ma-ui) code {
-  padding: 0.05em 0.35em;
-  border-radius: var(--m3e-sys-shape-corner-extra-small);
-  background-color: var(--m3e-sys-color-surface-container-high);
-  color: var(--m3e-sys-color-on-surface);
-  font-size: 0.92em;
-}
-
-:where(.ma-ui) .ma-shell {
+.ma-shell {
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -161,174 +113,66 @@
   margin: 0 auto;
   padding: clamp(20px, 4vw, 40px) clamp(16px, 4vw, 32px) 48px;
 }
-
-:where(.ma-ui) .ma-shell > header {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.ma-shell > header { display: grid; gap: 8px; }
+.ma-eyebrow { color: var(--mtrl-sys-color-primary); font-weight: 600; }
+.ma-brand {
+  inline-size: fit-content;
+  font-size: 21px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
-
-:where(.ma-ui) .ma-eyebrow {
-  color: var(--m3e-sys-color-primary);
-  font-size: var(--m3e-sys-typescale-label-large-size);
-  font-weight: var(--m3e-sys-typescale-label-large-weight);
-  line-height: var(--m3e-sys-typescale-label-large-line-height);
-  letter-spacing: var(--m3e-sys-typescale-label-large-tracking);
-  text-transform: uppercase;
-}
-
-:where(.ma-ui) .ma-intro {
+.ma-intro {
   max-inline-size: 72ch;
-  color: var(--m3e-sys-color-on-surface-variant);
-  font-size: var(--m3e-sys-typescale-body-large-size);
-  line-height: var(--m3e-sys-typescale-body-large-line-height);
+  color: var(--mtrl-sys-color-on-surface-variant);
+  font-size: var(--mtrl-sys-typescale-body-large-font-size);
+  line-height: var(--mtrl-sys-typescale-body-large-line-height);
 }
-
-:where(.ma-ui) .ma-note,
-:where(.ma-ui) .ma-hint,
-:where(.ma-ui) .ma-meta,
-:where(.ma-ui) .ma-id {
-  color: var(--m3e-sys-color-on-surface-variant);
-  font-size: var(--m3e-sys-typescale-body-small-size);
-  line-height: var(--m3e-sys-typescale-body-small-line-height);
-}
-
-:where(.ma-ui) .ma-meta,
-:where(.ma-ui) .ma-id {
+.ma-note, .ma-hint, .ma-meta, .ma-id, .ma-status {
+  color: var(--mtrl-sys-color-on-surface-variant);
+  font-size: var(--mtrl-sys-typescale-body-small-font-size);
+  line-height: var(--mtrl-sys-typescale-body-small-line-height);
   overflow-wrap: anywhere;
 }
-
-:where(.ma-ui) .ma-card {
+.ma-status[data-kind="error"], .ma-error { color: var(--mtrl-sys-color-error); }
+.ma-card {
   display: flex;
   flex-direction: column;
   gap: 16px;
   padding: clamp(16px, 3vw, 24px);
+  border-radius: var(--mtrl-sys-shape-corner-extra-large);
 }
-
-:where(.ma-ui) .ma-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 16px;
-  align-items: start;
-}
-
-:where(.ma-ui) .m3e-text-field--label-above {
-  margin-block-start: calc(
-    var(--m3e-comp-text-field-label-minimized-line-height, 16px) +
-      var(--m3e-comp-text-field-above-label-bottom-padding, 4px)
-  );
-}
-
-:where(.ma-ui) .ma-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-:where(.ma-ui) .ma-actions--end {
-  justify-content: flex-end;
-}
-
-:where(.ma-ui) .ma-stepper {
+.ma-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.ma-actions--end { justify-content: flex-end; }
+.ma-stepper {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 20px;
   margin: 0;
   padding: 0;
   list-style: none;
-  color: var(--m3e-sys-color-on-surface-variant);
-  font-size: var(--m3e-sys-typescale-label-large-size);
-  font-weight: var(--m3e-sys-typescale-label-large-weight);
+  color: var(--mtrl-sys-color-on-surface-variant);
+  font-weight: var(--mtrl-sys-typescale-label-large-font-weight);
 }
-
-:where(.ma-ui) .ma-stepper > li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-:where(.ma-ui) .ma-stepper > li > span {
+.ma-stepper > li { display: inline-flex; align-items: center; gap: 8px; }
+.ma-stepper > li > span {
   display: inline-grid;
   place-items: center;
-  inline-size: 24px;
-  block-size: 24px;
-  border-radius: var(--m3e-sys-shape-corner-full);
-  background-color: var(--m3e-sys-color-surface-container-high);
-  color: var(--m3e-sys-color-on-surface-variant);
-  font-size: var(--m3e-sys-typescale-label-medium-size);
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: var(--mtrl-sys-shape-corner-full);
+  background: var(--mtrl-sys-color-surface-container-high);
 }
-
-:where(.ma-ui) .ma-stepper > li[aria-current="step"] {
-  color: var(--m3e-sys-color-primary);
+.ma-stepper > li[aria-current="step"] { color: var(--mtrl-sys-color-primary); }
+.ma-stepper > li[aria-current="step"] > span {
+  border-radius: var(--mtrl-sys-shape-corner-small);
+  background: var(--mtrl-sys-color-primary);
+  color: var(--mtrl-sys-color-on-primary);
 }
-
-:where(.ma-ui) .ma-stepper > li[aria-current="step"] > span {
-  background-color: var(--m3e-sys-color-primary);
-  color: var(--m3e-sys-color-on-primary);
-}
-
-/* Persistent status is supporting text; transient feedback uses M3E Snackbar. */
-:where(.ma-ui) .ma-status {
-  color: var(--m3e-sys-color-on-surface-variant);
-  font-size: var(--m3e-sys-typescale-body-small-size);
-  line-height: var(--m3e-sys-typescale-body-small-line-height);
-}
-
-:where(.ma-ui) .ma-status[data-kind="error"],
-:where(.ma-ui) .ma-error {
-  color: var(--m3e-sys-color-error);
-}
-
-:where(.ma-ui) fieldset {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-:where(.ma-ui) legend {
-  margin-block-end: 8px;
-  padding: 0;
-  color: var(--m3e-sys-color-on-surface);
-  font-size: var(--m3e-sys-typescale-title-small-size);
-  font-weight: var(--m3e-sys-typescale-title-small-weight);
-  line-height: var(--m3e-sys-typescale-title-small-line-height);
-}
-
-:where(.ma-ui) label {
-  color: var(--m3e-sys-color-on-surface);
-}
-
-:where(.ma-ui) .ma-label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  color: var(--m3e-sys-color-on-surface-variant);
-  font-size: var(--m3e-sys-typescale-label-large-size);
-  font-weight: var(--m3e-sys-typescale-label-large-weight);
-  line-height: var(--m3e-sys-typescale-label-large-line-height);
-}
-
-:where(.ma-ui) .ma-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 8px 12px;
-  border-block-end: 1px solid var(--m3e-sys-color-outline-variant);
-  background-color: var(--m3e-sys-color-surface-container);
-  color: var(--m3e-sys-color-on-surface);
-}
-
-:where(.ma-ui) .ma-toolbar__spacer {
-  flex: 1 1 auto;
-}
-
-:where(.ma-ui) .ma-visually-hidden {
+.ma-label { display: grid; gap: 6px; color: var(--mtrl-sys-color-on-surface-variant); }
+.ma-toolbar { display: flex; flex-wrap: wrap; align-items: center; }
+.ma-toolbar__spacer { flex: 1 1 auto; }
+.ma-visually-hidden {
   position: absolute !important;
   inline-size: 1px !important;
   block-size: 1px !important;
@@ -340,65 +184,35 @@
   border: 0 !important;
 }
 
-/* Options and popup controls share the same editor-derived accent. */
-:where(.ma-ui) .ma-brand {
-  position: relative;
-  inline-size: fit-content;
-  font-size: 21px;
-  line-height: 28px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-:where(.ma-ui) .ma-brand::after {
-  content: "";
-  position: absolute;
-  inset: auto 4px -8px auto;
-  inline-size: 22px;
-  block-size: 4px;
-  border-radius: 4px;
-  background: var(--m3e-sys-color-primary);
-}
-
-:where(.ma-ui) .ma-field {
-  position: relative;
-  display: flex;
-  gap: 12px;
+/* Native selects keep browser menus and keyboard shortcuts inside extension
+ * popups and shadow trees. Their labels stay visible with a value selected. */
+.ma-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
+  column-gap: 12px;
   min-inline-size: 0;
   min-block-size: 56px;
-  padding-inline: 16px;
-  border: 1px solid var(--m3e-sys-color-outline);
-  border-radius: 16px;
-  background: var(--m3e-sys-color-surface);
+  padding: 7px 16px;
+  border-radius: var(--mtrl-sys-shape-corner-large);
+  color: var(--mtrl-sys-color-on-surface);
+  background: var(--mtrl-sys-color-surface-container-highest);
 }
-
-:where(.ma-ui) .ma-field:focus-within {
-  border-color: var(--m3e-sys-color-primary);
-  outline: 1px solid var(--m3e-sys-color-primary);
+.ma-field:focus-within { outline: 2px solid var(--mtrl-sys-color-primary); }
+.ma-field__label {
+  grid-column: 2;
+  color: var(--mtrl-sys-color-on-surface-variant);
+  font-size: var(--mtrl-sys-typescale-body-small-font-size);
+  line-height: var(--mtrl-sys-typescale-body-small-line-height);
+  overflow-wrap: anywhere;
 }
-
-:where(.ma-ui) .ma-field__label {
-  position: absolute;
-  inset-block-start: -9px;
-  inset-inline-start: 12px;
-  max-inline-size: calc(100% - 24px);
-  padding-inline: 5px;
-  color: var(--m3e-sys-color-on-surface-variant);
-  background: inherit;
-  font-size: 13px;
-  line-height: 18px;
-}
-
-:where(.ma-ui) .ma-field:focus-within .ma-field__label {
-  color: var(--m3e-sys-color-primary);
-}
-
-:where(.ma-ui) .ma-field :is(input, select) {
-  flex: 1;
-  min-inline-size: 0;
+.ma-field > :is(.ma-icon, svg) { grid-area: 1 / 1 / 3 / 2; }
+.ma-field:focus-within .ma-field__label { color: var(--mtrl-sys-color-primary); }
+.ma-field :is(input, select) {
+  grid-column: 2;
   inline-size: 100%;
-  block-size: 54px;
+  min-inline-size: 0;
+  block-size: 26px;
   padding: 0;
   color: inherit;
   background: transparent;
@@ -407,44 +221,17 @@
   font: inherit;
   font-size: 16px;
 }
-
-:where(.ma-ui) .ma-field select { cursor: pointer; }
-:where(.ma-ui) .ma-field option { background: var(--m3e-sys-color-surface); }
-
-.ma-ui :is(.ma-segments, .ma-panel .m3e-button-group) {
-  display: flex;
-  inline-size: 100%;
-  gap: 3px;
-  align-items: stretch;
-}
-
-.ma-ui :is(.ma-segments, .ma-panel) .m3e-button-group__item {
+.ma-field select { cursor: pointer; }
+.ma-field option { background: var(--mtrl-sys-color-surface); }
+.ma-segments, .ma-segments .mtrl-button-group { inline-size: 100%; }
+.ma-segments .mtrl-button {
   flex: 1 1 0;
-  min-inline-size: 0;
-  min-block-size: 56px;
-  block-size: auto;
-  padding: 8px 4px;
-  white-space: normal;
+  min-width: 0;
+  padding-inline: 6px;
   font-size: 15px;
   line-height: 20px;
-  color: var(--m3e-sys-color-on-primary-container);
-  background-color: var(--m3e-sys-color-primary-container);
 }
-
-.ma-ui :is(.ma-segments, .ma-panel) .m3e-button-group__item[aria-checked="true"] {
-  background-color: var(--m3e-sys-color-primary);
-  color: var(--m3e-sys-color-on-primary);
-}
-
-/* The component reserves its pseudo-elements for ripples and focus rings. */
-.ma-ui :is(.ma-segments, .ma-panel) .m3e-button-group__item[aria-checked="false"] > .m3e-icon {
+.ma-segments .mtrl-button__text { white-space: normal; }
+.ma-segments :is([aria-checked="false"], [aria-pressed="false"]) .mtrl-button__icon {
   display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :where(.ma-ui) *,
-  :where(.ma-ui) *::before,
-  :where(.ma-ui) *::after {
-    scroll-behavior: auto !important;
-  }
 }

@@ -105,7 +105,7 @@ test("covers the site header while an editor dialog is open", async () => {
     const originBefore = await second.frame
       .locator("#ma-editor")
       .evaluate(() => performance.timeOrigin);
-    const dialog = second.frame.locator("dialog.m3e-dialog");
+    const dialog = second.frame.getByRole("dialog", { name: "Restore local draft?" });
     await expect(dialog).toBeVisible({ timeout: 20_000 });
     const originAfter = await second.frame
       .locator("#ma-editor")
@@ -138,7 +138,7 @@ test("covers the site header while an editor dialog is open", async () => {
     expect(modal.paneOverflow).toBe("visible");
     expect(modal.hitIsIframe).toBe(true);
 
-    await dialog.locator(".m3e-dialog__actions button.m3e-button--text").click();
+    await dialog.getByRole("button", { name: "Keep site text" }).click();
     await expect(dialog).toBeHidden({ timeout: 10_000 });
     const restored = await second.page.evaluate((selector) => {
       const frameEl = document.querySelector<HTMLIFrameElement>(selector);

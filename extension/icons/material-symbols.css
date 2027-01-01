@@ -21,13 +21,7 @@
   src: url("../fonts/material-symbols-rounded-subset.woff2") format("woff2");
 }
 
-@layer m3e.tokens {
-  :root {
-    --m3e-ref-typeface-icon: "Material Symbols Rounded";
-  }
-}
-
-:where(.ma-ui) .material-symbols-rounded {
+:where(.ma-ui) .ma-icon {
   font-family: "Material Symbols Rounded";
   font-weight: normal;
   font-style: normal;

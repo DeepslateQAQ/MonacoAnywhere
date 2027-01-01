@@ -5,8 +5,10 @@
  * DOM nodes, and attribute/property names are applied explicitly. No
  * framework and no string-to-markup path is provided.
  */
-import "@kyralabs/m3e-elements/loading-indicator.js";
+import createDialog from "material/components/dialog";
+import createLoadingIndicator from "material/components/loading-indicator";
 
+import { applyUiTheme, stopFollowingSystem } from "./editor-accent.js";
 import { t } from "./i18n.js";
 
 export type ElementChild = Node | string | number | null | false;
@@ -131,8 +133,6 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-let dialogSequence = 0;
-
 function deepActiveElement(): HTMLElement | null {
   let active: Element | null = document.activeElement;
   while (active?.shadowRoot?.activeElement) {
@@ -160,7 +160,7 @@ function setPageModal(open: boolean): void {
  * Escape, the scrim and the cancel button resolve false; the confirm button
  * resolves true. Focus returns to the element that opened the dialog.
  */
-export function openDialog(
+export async function openDialog(
   title: string,
   body: Node | string,
   opts: DialogOptions = {}
@@ -175,99 +175,45 @@ export function openDialog(
       ? host
       : host.querySelector<HTMLElement>(".ma-ui");
 
-  dialogSequence += 1;
-  const titleId = `ma-dialog-title-${dialogSequence}`;
-  const bodyId = `ma-dialog-body-${dialogSequence}`;
-
-  const dialog = el("dialog", {
-    class: `ma-ui m3e-dialog ma-dialog${opts.className ? ` ${opts.className}` : ""}`,
-    role: "dialog",
-    "aria-labelledby": titleId,
-    "aria-describedby": bodyId
-  });
   const scope = el("div", { class: "ma-ui ma-dialog-scope" });
-  const theme = themeRoot?.dataset.theme;
-  if (theme === "light" || theme === "dark") {
-    dialog.dataset.theme = theme;
-    scope.dataset.theme = theme;
-  }
-  const scrim = el("div", {
-    class: "m3e-dialog__scrim",
-    "aria-hidden": "true"
+  const mode = themeRoot?.dataset.themeMode;
+  const { promise, resolve } = Promise.withResolvers<boolean>();
+  let accepted = false;
+  const dialog = createDialog({
+    title,
+    role: "dialog",
+    class: `ma-dialog${opts.className ? ` ${opts.className}` : ""}`,
+    layer: "top",
+    container: scope,
+    buttons: [
+      { text: opts.cancel ?? t("common.cancel"), variant: "text" },
+      {
+        text: opts.confirm ?? t("common.confirm"),
+        variant: "filled",
+        onClick: () => { accepted = true; }
+      }
+    ]
   });
-  const container = el("div", { class: "m3e-dialog__container" });
-  const headline = el(
-    "h2",
-    { class: "m3e-dialog__headline", id: titleId },
-    [title]
-  );
-  const content = el(
-    "div",
-    { class: "m3e-dialog__content", id: bodyId },
-    [body]
-  );
-  const actions = el("div", { class: "m3e-dialog__actions" });
-  const cancelButton = el(
-    "button",
-    {
-      type: "button",
-      class: "m3e-button m3e-button--text",
-      onclick: () => dialog.close("cancel")
-    },
-    [opts.cancel ?? t("common.cancel")]
-  );
-  const confirmButton = el(
-    "button",
-    {
-      type: "button",
-      class: "m3e-button m3e-button--filled",
-      onclick: () => dialog.close("confirm")
-    },
-    [opts.confirm ?? t("common.confirm")]
-  );
-
-  actions.append(cancelButton, confirmButton);
-  container.append(headline, content, actions);
-  dialog.append(scrim, container);
-  scope.append(dialog);
-
-  const { promise, resolve, reject } = Promise.withResolvers<boolean>();
-  let settled = false;
-
-  const finish = (accepted: boolean): void => {
-    if (settled) return;
-    settled = true;
-    dialog.remove();
+  try {
+    // The factory's string content option accepts markup. Drafts and site
+    // messages must stay text, and mounted Monaco models need their DOM nodes.
+    const content = dialog.getContentElement()!;
+    content.append(body);
+    dialog.element.setAttribute("aria-describedby", content.id);
+    dialog.on("close", () => resolve(accepted));
+    applyUiTheme(scope, mode === "light" || mode === "dark" ? mode : null,
+      themeRoot?.dataset.editorTheme ?? null);
+    host.append(scope);
+    setPageModal(true);
+    dialog.open();
+    return await promise;
+  } finally {
+    dialog.destroy();
+    stopFollowingSystem(scope);
     scope.remove();
     setPageModal(false);
     if (previouslyFocused?.isConnected) previouslyFocused.focus();
-    resolve(accepted);
-  };
-
-  dialog.addEventListener("close", () => {
-    finish(dialog.returnValue === "confirm");
-  });
-  dialog.addEventListener("cancel", (event) => {
-    event.preventDefault();
-    dialog.close("cancel");
-  });
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) dialog.close("cancel");
-  });
-  scrim.addEventListener("click", () => dialog.close("cancel"));
-
-  try {
-    host.append(scope);
-    setPageModal(true);
-    dialog.showModal();
-  } catch (error) {
-    settled = true;
-    setPageModal(false);
-    scope.remove();
-    reject(error);
   }
-
-  return promise;
 }
 
 /**
@@ -285,16 +231,7 @@ export function setStatus(node: HTMLElement, status: StatusOptions): void {
   node.textContent = status.text;
 }
 
-/**
- * Create the real M3E loading indicator. The element freezes its first frame
- * under prefers-reduced-motion; no CSS animation is added here.
- */
-export function loadingIndicator({
-  label,
-  contained = false
-}: LoadingIndicatorOptions): HTMLElement {
-  const indicator = document.createElement("m3e-loading-indicator");
-  indicator.setAttribute("aria-label", label);
-  if (contained) indicator.setAttribute("contained", "");
-  return indicator;
+/** The caller owns the animated canvas and destroys it when loading ends. */
+export function loadingIndicator({ label, contained }: LoadingIndicatorOptions) {
+  return createLoadingIndicator({ ariaLabel: label, contained });
 }

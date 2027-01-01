@@ -8,20 +8,22 @@
  * deployment origin so the page gate and the popup cannot disagree.
  */
 
+import { createBadge } from "material/components/badge";
+import type { ButtonGroupComponent } from "material/components/button-group";
 import {
-  DEFAULT_SETTINGS,
   getSettings,
+  subscribeSettings,
   updateSettings,
   type Settings,
   type SiteBackend
 } from "../background/state.js";
 import {
   DEFAULT_EDITOR_THEME_ID,
-  EDITOR_THEMES,
   isEditorThemeId
 } from "../editor/editor-themes.js";
 import { setLocale, t } from "../ui/i18n.js";
-import { applyEditorThemeAccent } from "../ui/editor-accent.js";
+import { applyUiTheme } from "../ui/editor-accent.js";
+import { createChoiceGroup, populateEditorThemes } from "../ui/preferences.js";
 import { loadingIndicator, setStatus } from "../ui/primitives.js";
 
 // Browser locale first, then getSettings() refines this below.
@@ -36,7 +38,15 @@ interface SiteSnapshot {
 let currentSettings: Settings | null = null;
 let activeTab: chrome.tabs.Tab | null = null;
 let siteSnapshot: SiteSnapshot | null = null;
-let saving = false;
+let registrationCount: number | null = null;
+let pendingBackend: SiteBackend | null = null;
+let backendGroup: ButtonGroupComponent | null = null;
+let errorMessage: (() => string) | null = null;
+
+const serviceBadge = createBadge({ variant: "large", color: "primary" });
+const badgeSlot = requireElement("ma-popup-badge");
+serviceBadge.element.append(...badgeSlot.childNodes);
+badgeSlot.append(serviceBadge.element);
 
 function requireElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -65,18 +75,6 @@ function backendLabel(backend: SiteBackend | null | undefined): string {
   return t("popup.backend.none");
 }
 
-function applyThemePreference(theme: Settings["theme"]): void {
-  const root = document.querySelector<HTMLElement>(".ma-ui");
-  if (!root) {
-    return;
-  }
-  if (theme === "light" || theme === "dark") {
-    root.dataset.theme = theme;
-  } else {
-    delete root.dataset.theme;
-  }
-}
-
 function showError(
   key:
     | "popup.error.openSetup"
@@ -88,23 +86,15 @@ function showError(
     | "popup.error.init",
   error?: unknown
 ): void {
-  const node = document.getElementById("ma-popup-error");
-  if (!node) {
-    return;
-  }
-  setStatus(node, {
-    kind: "error",
-    text: key === "popup.error.permissionDenied" ? t(key) : t(key, { error: String(error) })
-  });
-  node.hidden = false;
+  const detail = String(error);
+  errorMessage = () => key === "popup.error.permissionDenied" ? t(key) : t(key, { error: detail });
+  renderError();
 }
 
-function clearError(): void {
-  const node = document.getElementById("ma-popup-error");
-  if (node) {
-    setStatus(node, { kind: "info", text: "" });
-    node.hidden = true;
-  }
+function renderError(): void {
+  const node = requireElement("ma-popup-error");
+  setStatus(node, { kind: errorMessage ? "error" : "info", text: errorMessage?.() ?? "" });
+  node.hidden = errorMessage === null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -185,31 +175,76 @@ function siteChoice(settings: Settings): SiteBackend | null {
   return null;
 }
 
-function renderBackendSegments(settings: Settings): void {
-  const choice = siteChoice(settings) ?? settings.backend;
-  const group = requireElement("ma-backend-segmented");
-  const label = requireElement("ma-backend-label");
-  label.textContent =
-    siteSnapshot?.site === "hydro"
-      ? t("popup.backend.chooseSite")
-      : t("popup.backend.choose");
-  const buttons = Array.from(
-    group.querySelectorAll<HTMLButtonElement>("button[data-backend]")
+const backendText = {
+  wasm: "options.backend.wasmShort",
+  native: "popup.backend.nativeShort",
+  site: "popup.backend.siteShort"
+} as const;
+
+function createBackendGroup(hydro: boolean): ButtonGroupComponent {
+  const choices: SiteBackend[] = hydro ? ["wasm", "native", "site"] : ["wasm", "native"];
+  const group = createChoiceGroup(
+    requireElement("ma-backend-slot"),
+    requireElement("ma-backend-label"),
+    choices.map((value) => [value, backendText[value]])
   );
-  let hasChecked = false;
-  for (const button of buttons) {
-    const isSite = button.dataset.backend === "site";
-    if (isSite) button.hidden = siteSnapshot?.site !== "hydro";
-    const checked = button.dataset.backend === choice;
-    if (checked) hasChecked = true;
-    // A disabled native button loses focus on every keyboard selection.
-    button.setAttribute("aria-disabled", String(saving));
-    button.setAttribute("aria-checked", String(checked));
-    button.tabIndex = checked ? 0 : -1;
+  group.element.id = "ma-backend-segmented";
+  group.element.setAttribute("role", "radiogroup");
+  group.element.setAttribute("aria-describedby", "ma-popup-backend");
+  for (const choice of choices) {
+    const button = group.getButtonById(choice)!;
+    button.element.dataset.backend = choice;
+    button.element.setAttribute("role", "radio");
   }
-  if (!hasChecked) {
-    const first = buttons.find((button) => !button.hidden);
-    if (first) first.tabIndex = 0;
+  group.on("change", ({ value }) => {
+    if (value === "wasm" || value === "native" || value === "site") {
+      void saveBackend(value);
+    }
+  });
+  if (hydro) {
+    // Selecting the inherited default explicitly also pins it to this origin.
+    group.on("click", ({ button }) => {
+      const value = button.getValue();
+      if (currentSettings?.backend === value && siteChoice(currentSettings) === null) {
+        void saveBackend(currentSettings.backend);
+      }
+    });
+  }
+  group.element.addEventListener("click", (event) => {
+    if (pendingBackend !== null) event.stopPropagation();
+  }, true);
+  return group;
+}
+
+function renderBackendSegments(settings: Settings): void {
+  const hydro = siteSnapshot?.site === "hydro";
+  const choice = pendingBackend ?? siteChoice(settings) ?? settings.backend;
+  requireElement("ma-backend-label").textContent = t(
+    hydro ? "popup.backend.chooseSite" : "popup.backend.choose"
+  );
+  // Material fixes the connected ends at creation and a required group cannot
+  // deselect its last item. Rebuild only for a site change or a reset to null.
+  let restoreFocus = false;
+  if (
+    !backendGroup ||
+    Boolean(backendGroup.getButtonById("site")) !== hydro ||
+    (choice === null && backendGroup.getValue() !== null)
+  ) {
+    restoreFocus = backendGroup?.element.contains(document.activeElement) ?? false;
+    backendGroup?.destroy();
+    backendGroup = createBackendGroup(hydro);
+  }
+  if (choice !== null) backendGroup.select(choice);
+  for (const button of backendGroup.buttons) {
+    const checked = button.isSelected();
+    const tabStop = checked || (choice === null && button === backendGroup.buttons[0]);
+    // Expose radio semantics instead of two competing toggle states. Native
+    // disabled would move focus away after every arrow-key selection.
+    button.element.removeAttribute("aria-pressed");
+    button.element.setAttribute("aria-checked", String(checked));
+    button.element.setAttribute("aria-disabled", String(pendingBackend !== null));
+    button.element.tabIndex = tabStop ? 0 : -1;
+    if (restoreFocus && tabStop) button.element.focus();
   }
 }
 
@@ -218,23 +253,8 @@ function renderThemeSelect(settings: Settings): void {
   const selected = isEditorThemeId(settings.editorTheme)
     ? settings.editorTheme
     : DEFAULT_EDITOR_THEME_ID;
-  if (select.options.length === 0) {
-    for (const groupName of ["vscode", "catppuccin"] as const) {
-      const group = document.createElement("optgroup");
-      group.label = groupName === "vscode" ? "VS Code" : "Catppuccin";
-      for (const theme of EDITOR_THEMES.filter(
-        (candidate) => candidate.group === groupName
-      )) {
-        const option = document.createElement("option");
-        option.value = theme.id;
-        option.textContent = theme.label;
-        group.append(option);
-      }
-      select.append(group);
-    }
-  }
   select.value = selected;
-  select.disabled = saving;
+  select.disabled = pendingBackend !== null;
 }
 
 function canEnableSite(tab: chrome.tabs.Tab | null): boolean {
@@ -288,9 +308,11 @@ function renderStatus(settings: Settings): void {
   services.textContent = service?.label ?? (ready && canEnable ? t("popup.site.disabled") : "");
   services.hidden = services.textContent === "";
 
-  const badge = requireElement("ma-popup-badge");
-  badge.hidden = needsAction;
-  badge.dataset.icon = service?.icon ?? "verified";
+  badgeSlot.hidden = needsAction;
+  badgeSlot.dataset.icon = service?.icon ?? "verified";
+  serviceBadge.toggle(!needsAction).setColor(
+    service?.icon === "error" ? "error" : service && service.icon !== "active" ? "tertiary" : "primary"
+  );
   requireElement("ma-popup-service-icon").textContent =
     service && service.icon !== "active" ? service.icon : "";
 
@@ -298,23 +320,25 @@ function renderStatus(settings: Settings): void {
   requireElement("ma-open-setup").hidden = ready;
   const enable = requireElement("ma-enable-site");
   enable.hidden = !canEnable;
-  enable.classList.toggle("m3e-button--tonal", !ready);
-  requireElement("ma-open-fixture").classList.toggle("m3e-button--tonal", needsAction);
+  enable.classList.toggle("mtrl-button--filled", ready);
+  enable.classList.toggle("mtrl-button--tonal", !ready);
+  const fixture = requireElement("ma-open-fixture");
+  fixture.classList.toggle("mtrl-button--filled", !needsAction);
+  fixture.classList.toggle("mtrl-button--tonal", needsAction);
   status.hidden = false;
 }
 
-async function render(): Promise<void> {
-  clearError();
-  const settings = await getSettings();
+function applyPreferences(settings: Settings): void {
+  if (settings.locale !== currentSettings?.locale) setLocale(settings.locale);
+  if (settings.theme !== currentSettings?.theme || settings.editorTheme !== currentSettings?.editorTheme) {
+    applyUiTheme(document.body, settings.theme, settings.editorTheme);
+  }
   currentSettings = settings;
-  setLocale(settings.locale);
-  applyThemePreference(settings.theme);
-  applyEditorThemeAccent(document.body, settings.editorTheme);
+}
 
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  activeTab = tab ?? null;
-  siteSnapshot = await querySite(activeTab);
-
+function renderSettings(settings: Settings): void {
+  applyPreferences(settings);
+  renderError();
   renderStatus(settings);
   renderBackendSegments(settings);
   renderThemeSelect(settings);
@@ -324,31 +348,41 @@ async function render(): Promise<void> {
     mode: buildModeLabel(),
     version: __MA_BUILD_VERSION__
   });
+  requireElement("ma-popup-registrations").textContent = registrationCount === null
+    ? t("common.unavailable")
+    : t("popup.registrations.count", { count: registrationCount });
+  requireElement("ma-popup-footer").hidden = false;
+}
+
+async function initialise(): Promise<void> {
+  populateEditorThemes(requireElement<HTMLSelectElement>("ma-popup-theme"));
+  const settings = await getSettings();
+  applyPreferences(settings);
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  activeTab = tab ?? null;
+  siteSnapshot = await querySite(activeTab);
   const idNode = requireElement("ma-popup-id");
   idNode.textContent = `${chrome.runtime.id.slice(0, 8)}…`;
   idNode.title = chrome.runtime.id;
 
   try {
     const scripts = await chrome.scripting.getRegisteredContentScripts();
-    const count = scripts.filter((script) =>
+    registrationCount = scripts.filter((script) =>
       script.id.startsWith("ma-main:")
     ).length;
-    requireElement("ma-popup-registrations").textContent = t(
-      "popup.registrations.count",
-      { count }
-    );
   } catch {
-    requireElement("ma-popup-registrations").textContent =
-      t("common.unavailable");
+    registrationCount = null;
   }
 
-  requireElement("ma-popup-footer").hidden = false;
+  renderSettings(settings);
+  const unsubscribe = subscribeSettings(renderSettings);
+  window.addEventListener("pagehide", unsubscribe, { once: true });
 }
 
 async function saveBackend(choice: SiteBackend): Promise<void> {
-  if (saving) return;
-  saving = true;
-  renderBackendSegments(currentSettings ?? DEFAULT_SETTINGS);
+  if (pendingBackend !== null || !currentSettings) return;
+  pendingBackend = choice;
+  renderBackendSegments(currentSettings);
   try {
     const patch: Partial<Settings> = {};
     if (
@@ -360,14 +394,14 @@ async function saveBackend(choice: SiteBackend): Promise<void> {
     if (choice !== "site") {
       patch.backend = choice;
     }
-    const next = await updateSettings(patch);
-    currentSettings = next;
-    saving = false;
-    await render();
+    applyPreferences(await updateSettings(patch));
+    siteSnapshot = await querySite(activeTab);
+    errorMessage = null;
   } catch (error: unknown) {
-    saving = false;
     showError("popup.error.save", error);
-    if (currentSettings) renderBackendSegments(currentSettings);
+  } finally {
+    pendingBackend = null;
+    renderSettings(currentSettings);
   }
 }
 
@@ -401,49 +435,6 @@ async function enableCurrentSite(): Promise<void> {
 }
 
 function wireControls(): void {
-  const backendGroup = requireElement("ma-backend-segmented");
-  backendGroup.addEventListener("click", (event) => {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    const button = target.closest<HTMLButtonElement>("button[data-backend]");
-    const choice = button?.dataset.backend;
-    if (choice === "wasm" || choice === "native" || choice === "site") {
-      void saveBackend(choice);
-    }
-  });
-  backendGroup.addEventListener("keydown", (event) => {
-    if (saving) return;
-    if (
-      event.key !== "ArrowLeft" &&
-      event.key !== "ArrowRight" &&
-      event.key !== "ArrowUp" &&
-      event.key !== "ArrowDown" &&
-      event.key !== "Home" &&
-      event.key !== "End"
-    ) {
-      return;
-    }
-    const buttons = Array.from(
-      backendGroup.querySelectorAll<HTMLButtonElement>(
-        "button[data-backend]:not([hidden]):not(:disabled)"
-      )
-    );
-    if (buttons.length === 0) return;
-    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const forward = event.key === "ArrowRight" || event.key === "ArrowDown";
-    const index =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? buttons.length - 1
-          : current < 0
-            ? 0
-            : (current + (forward ? 1 : -1) + buttons.length) % buttons.length;
-    event.preventDefault();
-    buttons[index]?.focus();
-    buttons[index]?.click();
-  });
-
   requireElement<HTMLSelectElement>("ma-popup-theme").addEventListener(
     "change",
     (event) => {
@@ -452,9 +443,8 @@ function wireControls(): void {
       const theme = select.value;
       void updateSettings({ editorTheme: theme })
         .then((next) => {
-          currentSettings = next;
-          applyEditorThemeAccent(document.body, theme);
-          clearError();
+          errorMessage = null;
+          renderSettings(next);
         })
         .catch((error: unknown) => {
           showError("popup.error.save", error);
@@ -489,20 +479,21 @@ function wireControls(): void {
   });
 }
 
-const loadingSlot = document.getElementById("ma-popup-loading");
-if (loadingSlot) {
-  const loader = loadingIndicator({ label: t("popup.loading"), contained: true });
-  loader.dataset.i18nAriaLabel = "popup.loading";
-  loadingSlot.append(loader);
-}
+window.addEventListener("pagehide", () => {
+  backendGroup?.destroy();
+  serviceBadge.destroy();
+}, { once: true });
 
 void (async () => {
+  const loader = loadingIndicator({ label: t("popup.loading"), contained: true });
+  loader.element.dataset.i18nAriaLabel = "popup.loading";
+  requireElement("ma-popup-loading").append(loader.element);
   try {
     wireControls();
-    await render();
+    await initialise();
   } catch (error: unknown) {
     showError("popup.error.init", error);
   } finally {
-    loadingSlot?.replaceChildren();
+    loader.destroy();
   }
 })();

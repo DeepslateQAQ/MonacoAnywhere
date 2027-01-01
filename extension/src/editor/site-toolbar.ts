@@ -6,6 +6,8 @@
  * is a request; a multi-option response is an explicit user choice.
  */
 
+import createRadios from "material/components/radios";
+
 import {
   STANDARDS,
   isStandard,
@@ -95,64 +97,39 @@ export async function chooseLanguageOption(
     return { kind: "unavailable" };
   }
 
-  const fieldset = el("fieldset", { class: "m3e-radio-group" }, [
-    el("legend", {}, [t("editor.site.choiceLegend")])
+  const radios = createRadios({
+    name: "ma-site-language-choice",
+    value: firstEnabled.optionId,
+    options: options.map((option) => ({
+      value: option.optionId,
+      label: option.label.trim() || option.optionId,
+      disabled: option.disabled
+    }))
+  });
+  const legend = el("legend", { id: "ma-site-language-legend" }, [
+    t("editor.site.choiceLegend")
   ]);
-  for (const option of options) {
-    fieldset.append(
-      el(
-        "label",
-        { class: "m3e-radio-button" },
-        [
-          el("input", {
-            class: "m3e-radio-button__input",
-            type: "radio",
-            name: "ma-site-language-choice",
-            value: option.optionId,
-            checked: option.optionId === firstEnabled.optionId,
-            disabled: option.disabled
-          }),
-          el("span", {
-            class: "m3e-radio-button__icon",
-            "aria-hidden": "true"
-          }),
-          el("span", {
-            class: "m3e-radio-button__state",
-            "aria-hidden": "true"
-          }),
-          el("span", { class: "m3e-radio-button__label" }, [
-            option.label.trim() || option.optionId
-          ])
-        ]
-      )
-    );
-  }
+  radios.element.setAttribute("aria-labelledby", legend.id);
 
   const body = el("div", { style: { display: "grid", gap: "12px" } }, [
     el("p", {}, [
       t("editor.site.choiceBody", { standard: standardLabel(standard) })
     ]),
-    fieldset
+    el("fieldset", { class: "ma-editor-choices" }, [legend, radios.element])
   ]);
-  const accepted = await openDialog(
-    t("editor.site.choiceTitle"),
-    body,
-    { confirm: t("editor.site.choiceConfirm") }
-  );
-  if (!accepted) {
-    return { kind: "cancelled" };
+  try {
+    const accepted = await openDialog(
+      t("editor.site.choiceTitle"),
+      body,
+      { confirm: t("editor.site.choiceConfirm") }
+    );
+    if (!accepted) return { kind: "cancelled" };
+    const selected = radios.getSelected();
+    const option = options.find((candidate) => candidate.optionId === selected?.value);
+    return option && !option.disabled
+      ? { kind: "selected", option }
+      : { kind: "unavailable" };
+  } finally {
+    radios.destroy();
   }
-
-  const checked = body.querySelector<HTMLInputElement>(
-    'input[name="ma-site-language-choice"]:checked'
-  );
-  if (!checked || checked.disabled) {
-    return { kind: "unavailable" };
-  }
-  const option = options.find(
-    (candidate) => candidate.optionId === checked.value
-  );
-  return option && !option.disabled
-    ? { kind: "selected", option }
-    : { kind: "unavailable" };
 }

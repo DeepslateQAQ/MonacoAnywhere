@@ -9,6 +9,9 @@
  * onboardingComplete and enables Finish. Failures preserve the chosen backend.
  */
 
+import { createButton } from "material/components/button";
+import { createProgress } from "material/components/progress";
+import { createRadios } from "material/components/radios";
 import {
   getSettings,
   markOnboardingComplete,
@@ -17,6 +20,7 @@ import {
   type BackendChoice,
   type Settings
 } from "../background/state.js";
+import { applyUiTheme } from "../ui/editor-accent.js";
 import { getLocale, setLocale, t, type MessageKey } from "../ui/i18n.js";
 import { el, setStatus } from "../ui/primitives.js";
 import { Snackbar } from "../ui/snackbar.js";
@@ -38,7 +42,7 @@ type Step = 1 | 2 | 3 | 4;
 type ResourceOperation = "check" | "install" | null;
 type ValidationResult = { backend: BackendChoice; count: number };
 
-interface NativeStatus {
+interface LocalizedStatus {
   kind: "info" | "error";
   key: MessageKey;
   vars?: Record<string, string>;
@@ -50,7 +54,24 @@ const STEPS: readonly Step[] = [1, 2, 3, 4];
 setLocale("auto");
 
 const snackbar = new Snackbar(document.body);
-window.addEventListener("pagehide", () => snackbar.clear(), { once: true });
+const backendRadios = createBackendRadios();
+const resourceButton = createButton({
+  variant: "tonal",
+  size: "m",
+  text: t("onboarding.resources.install")
+});
+resourceButton.element.id = "ma-resource-check";
+requireElement("ma-resource-actions").append(resourceButton.element);
+const resourceProgress = createStepProgress("resource", "onboarding.resources.title");
+const validationProgress = createStepProgress("validation", "onboarding.validation.title");
+
+window.addEventListener("pagehide", () => {
+  snackbar.clear();
+  backendRadios.destroy();
+  resourceButton.destroy();
+  resourceProgress.destroy();
+  validationProgress.destroy();
+}, { once: true });
 
 function requireElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -63,6 +84,7 @@ function requireElement<T extends HTMLElement>(id: string): T {
 let currentSettings: Settings | null = null;
 let currentStep: Step = 1;
 let backendSelectionDirty = false;
+let pageStatus: LocalizedStatus | null = null;
 
 let wasmStatus: WasmPackStatus | null = null;
 let wasmReady = false;
@@ -70,12 +92,12 @@ let wasmError: PackErrorDescription | null = null;
 let packProgress: WasmPackProgress | null = null;
 let resourceOperation: ResourceOperation = null;
 let resourceChecked = false;
-let nativeStatus: NativeStatus | null = null;
+let nativeStatus: LocalizedStatus | null = null;
 let lastProgressAt = 0;
 
 let validationBusy = false;
 let validationStage: ValidationStage | null = null;
-let validationError: string | null = null;
+let validationError: (() => string) | null = null;
 let validationResult: ValidationResult | null = null;
 
 function buildModeLabel(): string {
@@ -84,27 +106,72 @@ function buildModeLabel(): string {
   );
 }
 
-function applyThemePreference(theme: Settings["theme"]): void {
-  const root = document.querySelector<HTMLElement>(".ma-ui");
-  if (!root) {
-    return;
+function createBackendRadios() {
+  const choices: BackendChoice[] = ["wasm", "native"];
+  const group = createRadios({
+    name: "ma-backend",
+    required: true,
+    class: "ma-backend-choices",
+    options: choices.map((value) => ({ value, label: t(backendTitleKey(value)) }))
+  });
+  group.element.setAttribute("aria-labelledby", "ma-backend-legend");
+  group.element.setAttribute("aria-describedby", "ma-backend-hint");
+  for (const { input, label } of group.radios) {
+    const backend = input.value === "wasm" ? "wasm" : "native";
+    const description = `onboarding.backend.${backend}.description` as const;
+    const titleId = `ma-choice-${backend}`;
+    const descriptionId = `${titleId}-description`;
+    input.setAttribute("aria-labelledby", titleId);
+    input.setAttribute("aria-describedby", descriptionId);
+    label.classList.add("ma-choice");
+    const text = label.querySelector<HTMLElement>(".mtrl-radios__text")!;
+    text.classList.add("ma-choice__text");
+    text.replaceChildren(
+      el("strong", { id: titleId, "data-i18n": backendTitleKey(backend) }, [text.textContent]),
+      el("span", {
+        id: descriptionId,
+        class: "ma-choice__description",
+        "data-i18n": description
+      }, [t(description)])
+    );
   }
-  if (theme === "light" || theme === "dark") {
-    root.dataset.theme = theme;
-  } else {
-    delete root.dataset.theme;
-  }
+  requireElement("ma-backend-legend").after(group.element);
+  return group;
 }
 
-function showStatus(kind: "info" | "error", text: string): void {
-  snackbar.clear();
+function createStepProgress(step: "resource" | "validation", title: MessageKey) {
+  const progress = createProgress({
+    variant: "linear",
+    shape: "wavy",
+    indeterminate: true,
+    ariaLabel: t(title)
+  });
+  progress.element.id = `ma-${step}-progress`;
+  progress.element.dataset.i18nAriaLabel = title;
+  const status = requireElement(`ma-${step}-status`);
+  progress.element.setAttribute("aria-describedby", status.id);
+  progress.hide();
+  status.after(progress.element);
+  return progress;
+}
+
+function renderPageStatus(): void {
   const node = requireElement("ma-onboarding-status");
-  setStatus(node, { kind, text });
-  node.hidden = text.length === 0;
+  setStatus(node, {
+    kind: pageStatus?.kind ?? "info",
+    text: pageStatus ? t(pageStatus.key, pageStatus.vars) : ""
+  });
+  node.hidden = !pageStatus;
+}
+
+function showStatus(kind: "info" | "error", key?: MessageKey, vars?: Record<string, string>): void {
+  snackbar.clear();
+  pageStatus = key ? { kind, key, vars } : null;
+  renderPageStatus();
 }
 
 function showSuccess(text: string): void {
-  showStatus("info", "");
+  showStatus("info");
   snackbar.show(text);
 }
 
@@ -121,23 +188,14 @@ function showStep(step: Step): void {
       delete marker.dataset.active;
     }
   }
-  showStatus("info", "");
+  showStatus("info");
+  renderProgress();
+  requireElement(`ma-step-${step}-title`).focus();
 }
 
 function selectedBackend(): BackendChoice | null {
-  const selected = document.querySelector<HTMLInputElement>(
-    'input[name="ma-backend"]:checked'
-  );
-  const value = selected?.value;
+  const value = backendRadios.getValue();
   return value === "wasm" || value === "native" ? value : null;
-}
-
-function setRadio(backend: BackendChoice | null): void {
-  document
-    .querySelectorAll<HTMLInputElement>('input[name="ma-backend"]')
-    .forEach((radio) => {
-      radio.checked = backend !== null && radio.value === backend;
-    });
 }
 
 function backendTitleKey(backend: BackendChoice): MessageKey {
@@ -242,20 +300,23 @@ function setResourceStatus(kind: "info" | "error", text: string): void {
   node.hidden = text.length === 0;
 }
 
-function renderResourceProgress(): void {
-  const progress = requireElement<HTMLProgressElement>(
-    "ma-resource-progress"
-  );
-  if (
-    resourceOperation === "install" &&
-    packProgress !== null
-  ) {
-    progress.hidden = false;
-    progress.max = packProgress.totalBytes;
-    progress.value = packProgress.receivedBytes;
-  } else {
-    progress.hidden = true;
-    progress.removeAttribute("value");
+function renderProgress(): void {
+  const preparing = currentStep === 2 && resourceOperation !== null;
+  if (preparing) {
+    resourceProgress.setIndeterminate(
+      resourceOperation !== "install" || packProgress === null ||
+      packProgress.receivedBytes >= packProgress.totalBytes
+    );
+  }
+  // hide() also stops the canvas animation when navigating away mid-operation.
+  if (preparing !== resourceProgress.isVisible()) {
+    if (preparing) resourceProgress.show();
+    else resourceProgress.hide();
+  }
+  const validating = currentStep === 3 && validationBusy;
+  if (validating !== validationProgress.isVisible()) {
+    if (validating) validationProgress.show();
+    else validationProgress.hide();
   }
 }
 
@@ -277,11 +338,9 @@ function renderWasmResourceState(): void {
         "info",
         t("onboarding.resources.installing", {
           pack: packProgress.packId,
+          percent: resourceProgress.getValue(),
           received: formatBytes(packProgress.receivedBytes),
           total: formatBytes(packProgress.totalBytes),
-          percent: Math.floor(
-            (packProgress.receivedBytes / packProgress.totalBytes) * 100
-          ),
           mirror: packProgress.mirrorIndex + 1,
           mirrors: packProgress.mirrorCount
         })
@@ -306,14 +365,12 @@ function renderWasmResourceState(): void {
   const details = wasmError?.details;
   detail.hidden = details === undefined;
   detail.textContent = details ?? "";
-  renderResourceProgress();
 }
 
 function renderNativeResourceState(): void {
   const detail = requireElement("ma-resource-detail");
   detail.hidden = true;
   detail.textContent = "";
-  requireElement("ma-resource-progress").hidden = true;
   if (nativeStatus === null) {
     setResourceStatus("info", t("onboarding.resources.nativeNotChecked"));
     return;
@@ -325,41 +382,38 @@ function renderResourceStep(): void {
   const backend = currentSettings?.backend ?? null;
   const description = requireElement("ma-resource-description");
   const extra = requireElement("ma-resource-extra");
-  const checkButton = requireElement<HTMLButtonElement>("ma-resource-check");
   const nextButton = requireElement<HTMLButtonElement>("ma-next-2");
+
+  renderProgress();
+  const action = backend === "native"
+    ? "onboarding.resources.detect"
+    : wasmReady ? "onboarding.resources.recheck" : "onboarding.resources.install";
+  resourceButton.setText(t(action));
+  resourceButton.setVariant(backend === "wasm" && !wasmReady ? "filled" : "tonal");
+  if (backend === null || resourceOperation !== null) resourceButton.disable();
+  else resourceButton.enable();
 
   extra.replaceChildren();
   if (backend === null) {
     description.textContent = t("onboarding.validation.chooseBackend");
     setResourceStatus("info", t("onboarding.resources.chooseBackend"));
-    checkButton.textContent = t("onboarding.resources.install");
-    checkButton.disabled = true;
     nextButton.disabled = true;
-    requireElement("ma-resource-progress").hidden = true;
     requireElement("ma-resource-detail").hidden = true;
     return;
   }
 
   if (backend === "wasm") {
     description.textContent = t("onboarding.resources.wasmBody");
-    checkButton.textContent = t(
-      wasmReady
-        ? "onboarding.resources.recheck"
-        : "onboarding.resources.install"
-    );
-    checkButton.disabled = resourceOperation !== null;
     nextButton.disabled = !wasmReady || resourceOperation !== null;
     renderWasmResourceState();
     return;
   }
 
   description.textContent = t("onboarding.resources.nativeBody");
-  checkButton.textContent = t("onboarding.resources.detect");
-  checkButton.disabled = resourceOperation !== null;
   nextButton.disabled = false;
   extra.append(
     el("p", { class: "ma-meta" }, [t("onboarding.resources.nativeCommand")]),
-    el("pre", { class: "ma-command m3e-card m3e-card--outlined" }, [
+    el("pre", { class: "ma-command" }, [
       el("code", {}, [
         `monacoanywhere-host install --extension-id ${chrome.runtime.id}`
       ])
@@ -384,7 +438,7 @@ async function refreshWasmPack(): Promise<void> {
   wasmError = null;
   packProgress = null;
   renderResourceStep();
-  showStatus("info", "");
+  showStatus("info");
   try {
     const status = await inspectWasmPack();
     wasmStatus = status;
@@ -413,7 +467,7 @@ async function runWasmInstall(): Promise<void> {
   wasmReady = false;
   lastProgressAt = 0;
   renderResourceStep();
-  showStatus("info", "");
+  showStatus("info");
 
   try {
     const status = await installWasmPack({
@@ -425,7 +479,14 @@ async function runWasmInstall(): Promise<void> {
         }
         lastProgressAt = now;
         packProgress = progress;
-        renderResourceStep();
+        if (!complete) {
+          const percent = Math.floor((progress.receivedBytes / progress.totalBytes) * 100);
+          resourceProgress.setValue(percent, resourceProgress.isVisible());
+        }
+        if (currentStep === 2 && currentSettings?.backend === "wasm") {
+          renderWasmResourceState();
+          renderProgress();
+        }
       }
     });
     wasmStatus = status;
@@ -489,7 +550,7 @@ async function detectNativeResource(): Promise<void> {
     key: "onboarding.resources.nativeChecking"
   };
   renderResourceStep();
-  showStatus("info", "");
+  showStatus("info");
   try {
     applyNativeDetection(await detectNativeHost());
   } catch (error: unknown) {
@@ -546,7 +607,7 @@ function renderValidationStep(): void {
         : t(validationStageKey(validationStage));
     text = t("onboarding.validation.progress", { stage });
   } else if (validationError !== null) {
-    text = validationError;
+    text = validationError();
     kind = "error";
   } else if (
     validationResult !== null &&
@@ -562,6 +623,7 @@ function renderValidationStep(): void {
 
   setStatus(status, { kind, text });
   status.hidden = text.length === 0;
+  renderProgress();
 
   requireElement<HTMLButtonElement>("ma-validate").disabled =
     backend === null || validationBusy;
@@ -608,7 +670,7 @@ function renderCurrentStep(): void {
   }
   if (currentSettings?.backend === null) {
     showStep(1);
-    setRadio(null);
+    backendRadios.setValue(null);
     backendSelectionDirty = false;
     return;
   }
@@ -655,7 +717,7 @@ async function checkValidation(): Promise<void> {
   const backend = currentSettings?.backend ?? null;
   if (backend === null) {
     showStep(1);
-    showStatus("error", t("onboarding.error.selectBackend"));
+    showStatus("error", "onboarding.error.selectBackend");
     return;
   }
   if (validationBusy) {
@@ -666,7 +728,7 @@ async function checkValidation(): Promise<void> {
   validationStage = "starting";
   validationError = null;
   validationResult = null;
-  showStatus("info", "");
+  showStatus("info");
   renderValidationStep();
   renderCompletionStep();
 
@@ -679,12 +741,12 @@ async function checkValidation(): Promise<void> {
     });
 
     if (!outcome.ok) {
-      validationError = validationFailureText(outcome);
+      validationError = () => validationFailureText(outcome);
       return;
     }
 
     if (outcome.count <= 0) {
-      validationError = t("onboarding.validation.zeroItems");
+      validationError = () => t("onboarding.validation.zeroItems");
       return;
     }
 
@@ -697,15 +759,15 @@ async function checkValidation(): Promise<void> {
       showStep(4);
     } catch (error: unknown) {
       validationResult = null;
-      validationError = t("onboarding.validation.markFailed", {
+      const detail = String(error);
+      validationError = () => t("onboarding.validation.markFailed", {
         count: outcome.count,
-        error: String(error)
+        error: detail
       });
     }
   } catch (error: unknown) {
-    validationError = t("onboarding.validation.failed", {
-      error: String(error)
-    });
+    const detail = String(error);
+    validationError = () => t("onboarding.validation.failed", { error: detail });
   } finally {
     validationBusy = false;
     validationStage = null;
@@ -729,15 +791,11 @@ async function commitBackend(backend: BackendChoice): Promise<void> {
       resourceChecked = false;
       clearWasmState();
     }
-    setRadio(settings.backend);
-    renderBackendGuidance(settings.backend);
+    backendRadios.setValue(settings.backend);
     enterResourceStep();
     showSuccess(t("onboarding.info.saved"));
   } catch (error: unknown) {
-    showStatus(
-      "error",
-      t("onboarding.error.save", { error: String(error) })
-    );
+    showStatus("error", "onboarding.error.save", { error: String(error) });
   } finally {
     button.disabled = false;
   }
@@ -748,30 +806,26 @@ async function openOptions(): Promise<void> {
 }
 
 function wireEvents(): void {
-  document
-    .querySelectorAll<HTMLInputElement>('input[name="ma-backend"]')
-    .forEach((radio) => {
-      radio.addEventListener("change", () => {
-        backendSelectionDirty = true;
-      });
-    });
+  backendRadios.on("change", () => {
+    backendSelectionDirty = true;
+  });
 
   requireElement("ma-next-1").addEventListener("click", () => {
     const backend = selectedBackend();
     if (backend === null) {
-      showStatus("error", t("onboarding.error.selectBackend"));
+      showStatus("error", "onboarding.error.selectBackend");
       return;
     }
     void commitBackend(backend);
   });
 
   requireElement("ma-back-2").addEventListener("click", () => {
-    setRadio(currentSettings?.backend ?? null);
+    backendRadios.setValue(currentSettings?.backend ?? null);
     backendSelectionDirty = false;
     showStep(1);
   });
 
-  requireElement("ma-resource-check").addEventListener("click", () => {
+  resourceButton.on("click", () => {
     const backend = currentSettings?.backend ?? null;
     if (backend === "wasm") {
       if (wasmReady) {
@@ -788,11 +842,11 @@ function wireEvents(): void {
     const backend = currentSettings?.backend ?? null;
     if (backend === null) {
       showStep(1);
-      showStatus("error", t("onboarding.error.selectBackend"));
+      showStatus("error", "onboarding.error.selectBackend");
       return;
     }
     if (backend === "wasm" && (!wasmReady || resourceOperation !== null)) {
-      showStatus("error", t("onboarding.resources.installRequired"));
+      showStatus("error", "onboarding.resources.installRequired");
       return;
     }
     renderValidationStep();
@@ -814,16 +868,11 @@ function wireEvents(): void {
     if (validationBusy) {
       return;
     }
-    setRadio(currentSettings?.backend ?? null);
+    backendRadios.setValue(currentSettings?.backend ?? null);
     backendSelectionDirty = false;
     showStep(1);
-    const checked = document.querySelector<HTMLInputElement>(
-      'input[name="ma-backend"]:checked'
-    );
-    const first = document.querySelector<HTMLInputElement>(
-      'input[name="ma-backend"]'
-    );
-    (checked ?? first)?.focus();
+    const checked = backendRadios.radios.find((radio) => radio.input.checked);
+    (checked ?? backendRadios.radios[0])?.input.focus();
   });
 
   requireElement("ma-next-3").addEventListener("click", () => {
@@ -844,19 +893,13 @@ function wireEvents(): void {
       return;
     }
     void openOptions().catch((error: unknown) => {
-      showStatus(
-        "error",
-        t("onboarding.error.openOptions", { error: String(error) })
-      );
+      showStatus("error", "onboarding.error.openOptions", { error: String(error) });
     });
   });
 
   requireElement("ma-open-options").addEventListener("click", () => {
     void openOptions().catch((error: unknown) => {
-      showStatus(
-        "error",
-        t("onboarding.error.openOptions", { error: String(error) })
-      );
+      showStatus("error", "onboarding.error.openOptions", { error: String(error) });
     });
   });
 }
@@ -864,8 +907,8 @@ function wireEvents(): void {
 async function initialise(): Promise<void> {
   currentSettings = await getSettings();
   setLocale(currentSettings.locale);
-  applyThemePreference(currentSettings.theme);
-  setRadio(currentSettings.backend);
+  applyUiTheme(document.body, currentSettings.theme, currentSettings.editorTheme);
+  backendRadios.setValue(currentSettings.backend);
   renderBackendGuidance(currentSettings.backend);
   renderHeader();
   renderResourceStep();
@@ -874,7 +917,7 @@ async function initialise(): Promise<void> {
   wireEvents();
 
   if (currentSettings.onboardingComplete) {
-    showStatus("info", t("onboarding.info.completeStored"));
+    showStatus("info", "onboarding.info.completeStored");
   }
 
   const unsubscribe = subscribeSettings((settings) => {
@@ -891,13 +934,17 @@ async function initialise(): Promise<void> {
     if (!settings.onboardingComplete) {
       validationResult = null;
     }
-    setLocale(settings.locale);
-    applyThemePreference(settings.theme);
+    const previousLocale = getLocale();
+    if (setLocale(settings.locale) !== previousLocale) {
+      snackbar.clear();
+      renderPageStatus();
+    }
+    applyUiTheme(document.body, settings.theme, settings.editorTheme);
     renderHeader();
     renderCurrentStep();
     renderCompletionStep();
     if (currentStep === 1 && !backendSelectionDirty) {
-      setRadio(settings.backend);
+      backendRadios.setValue(settings.backend);
     }
     if (
       currentStep === 2 &&

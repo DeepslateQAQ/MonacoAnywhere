@@ -14,6 +14,7 @@
  * the origin/account/problem/slot reported by the content script.
  */
 
+import createRadios from "material/components/radios";
 import * as monaco from "monaco-editor";
 
 import {
@@ -59,7 +60,7 @@ import {
   type SiteContext
 } from "../shared/site-protocol.js";
 import { getLocale, setLocale, t, type MessageKey } from "../ui/i18n.js";
-import { applyEditorThemeAccent } from "../ui/editor-accent.js";
+import { applyUiTheme } from "../ui/editor-accent.js";
 import { el, openDialog, setStatus } from "../ui/primitives.js";
 import { Snackbar, type SnackbarAction } from "../ui/snackbar.js";
 import {
@@ -248,7 +249,7 @@ const statusNode = document.getElementById("ma-editor-status");
 const siteStatusNode = document.getElementById("ma-editor-site-status");
 const siteToolbarNode = document.getElementById("ma-editor-site-toolbar");
 const standardSelectNode = document.getElementById("ma-editor-standard");
-const uiRoot = document.querySelector<HTMLElement>(".ma-ui");
+const uiRoot = document.querySelector<HTMLElement>(".ma-editor-header");
 
 if (
   !uiRoot ||
@@ -262,6 +263,7 @@ const siteToolbarNodes: SiteToolbarNodes = {
   standardSelect: standardSelectNode
 };
 const siteToolbar: HTMLElement = siteToolbarNode;
+applyUiTheme(uiRoot, prefersDark ? "dark" : "light", null);
 const draftSnackbar = new Snackbar(uiRoot);
 buildStandardOptions(siteToolbarNodes.standardSelect);
 
@@ -351,7 +353,7 @@ function renderHeading(): void {
     title.textContent = "MonacoAnywhere";
     const version = document.createElement("span");
     version.id = "ma-editor-version";
-    version.className = "ma-version";
+    version.className = "ma-version mtrl-body-small";
     version.textContent = `${__MA_BUILD_VERSION__} · ${buildModeLabel()}${
       fixtureMode ? ` · ${t("editor.headingSuffix")}` : ""
     }`;
@@ -506,14 +508,10 @@ function applyEditorPreferences(settings: Settings): void {
       ? "vs-dark"
       : "vs";
   document.documentElement.dataset.maEditorTheme = appliedTheme;
-  // The page has more than one .ma-ui root (header, self-test panel). All of
-  // them follow the editor theme's own tone, not the UI preference: a light-OS
-  // user on the default vs-dark editor must not get a light panel.
+  // Match every surface to Monaco, even when its tone differs from the OS.
   const tone = editorThemeTone(appliedTheme);
-  const uiRoot = document.querySelector<HTMLElement>(".ma-ui");
-  if (uiRoot) uiRoot.dataset.theme = tone;
-  selfTest.setTheme(tone);
-  applyEditorThemeAccent(uiRoot, appliedTheme);
+  applyUiTheme(uiRoot, tone, appliedTheme);
+  selfTest.setTheme(tone, appliedTheme);
 
   editor.updateOptions({
     fontFamily: resolvedFontFamily,
@@ -663,7 +661,7 @@ function profileKey(profile: CompilerProfile): string {
 
 function draftPreviewBlock(title: string, code: string): HTMLElement {
   return el("section", { style: { display: "grid", gap: "6px" } }, [
-    el("h3", { style: { margin: "0", fontSize: "14px" } }, [title]),
+    el("h3", { class: "mtrl-title-small" }, [title]),
     el(
       "pre",
       {
@@ -674,12 +672,12 @@ function draftPreviewBlock(title: string, code: string): HTMLElement {
           overflow: "auto",
           whiteSpace: "pre-wrap",
           fontFamily: "monospace",
-          fontSize: "12px",
+          fontSize: "var(--mtrl-sys-typescale-body-small-font-size)",
           direction: "ltr",
           textAlign: "left",
-          border: "1px solid var(--m3e-sys-color-outline-variant)",
-          borderRadius: "8px",
-          backgroundColor: "var(--m3e-sys-color-surface-container-lowest)"
+          border: "1px solid var(--mtrl-sys-color-outline-variant)",
+          borderRadius: "var(--mtrl-sys-shape-corner-small)",
+          backgroundColor: "var(--mtrl-sys-color-surface-container-lowest)"
         },
         "aria-label": title
       },
@@ -691,7 +689,7 @@ function draftPreviewBlock(title: string, code: string): HTMLElement {
 function conflictDiffSection(conflict: DraftConflict): HTMLElement {
   const caption = (title: string, record: DraftRecord): HTMLElement =>
     el("div", {}, [
-      el("h3", { style: { margin: "0", fontSize: "14px" } }, [title]),
+      el("h3", { class: "mtrl-title-small" }, [title]),
       el("p", { class: "ma-meta" }, [
         t("editor.draft.saved", { time: formatTime(record.updatedAt) })
       ])
@@ -833,50 +831,26 @@ function newerSide(local: DraftRecord, remote: DraftRecord): "local" | "remote" 
   return local.code > remote.code ? "local" : "remote";
 }
 
-function conflictBody(conflict: DraftConflict): HTMLElement {
-  const fieldset = el("fieldset", { class: "m3e-radio-group" }, [
-    el("legend", {}, [t("editor.draft.conflictLegend")])
-  ]);
+async function chooseConflictVersion(
+  conflict: DraftConflict
+): Promise<DraftConflictChoice | null> {
+  const newer = t(
+    conflict.newer === "local" ? "editor.draft.newerThis" : "editor.draft.newerOther"
+  );
   const choices: DraftConflictChoice[] = ["this-page", "other-page", "newer"];
-  for (const choice of choices) {
-    const label = conflictChoiceLabel(choice);
-    const extra =
-      choice === "newer"
-        ? ` — ${t(
-            conflict.newer === "local"
-              ? "editor.draft.newerThis"
-              : "editor.draft.newerOther"
-          )}`
-        : "";
-    fieldset.append(
-      el(
-        "label",
-        { class: "m3e-radio-button" },
-        [
-          el("input", {
-            class: "m3e-radio-button__input",
-            type: "radio",
-            name: "ma-draft-conflict-choice",
-            value: choice,
-            checked: choice === "newer"
-          }),
-          el("span", {
-            class: "m3e-radio-button__icon",
-            "aria-hidden": "true"
-          }),
-          el("span", {
-            class: "m3e-radio-button__state",
-            "aria-hidden": "true"
-          }),
-          el("span", { class: "m3e-radio-button__label" }, [
-            `${label}${extra}`
-          ])
-        ]
-      )
-    );
-  }
-
-  return el("div", { class: "ma-conflict-body" }, [
+  const radios = createRadios({
+    name: "ma-draft-conflict-choice",
+    value: "newer",
+    options: choices.map((value) => ({
+      value,
+      label: conflictChoiceLabel(value) + (value === "newer" ? ` — ${newer}` : "")
+    }))
+  });
+  const legend = el("legend", { id: "ma-draft-conflict-legend" }, [
+    t("editor.draft.conflictLegend")
+  ]);
+  radios.element.setAttribute("aria-labelledby", legend.id);
+  const body = el("div", { class: "ma-conflict-body" }, [
     el("div", { class: "ma-conflict-controls" }, [
       el("p", {}, [
         t("editor.draft.conflictBody", {
@@ -891,10 +865,26 @@ function conflictBody(conflict: DraftConflict): HTMLElement {
             : "editor.draft.otherInactive"
         )
       ]),
-      fieldset
+      el("fieldset", { class: "ma-editor-choices" }, [legend, radios.element])
     ]),
     conflictDiffSection(conflict)
   ]);
+  let disposeDiff: (() => void) | undefined;
+  try {
+    const answer = openDialog(t("editor.draft.conflictTitle"), body, {
+      confirm: t("editor.draft.applyChoice"),
+      cancel: t("editor.draft.decideLater"),
+      className: "ma-dialog--conflict"
+    });
+    // The body is in the document by now. The diff owns its models.
+    disposeDiff = mountConflictDiff(body, conflict);
+    if (!(await answer)) return null;
+    const choice = radios.getValue();
+    return choice === "this-page" || choice === "other-page" ? choice : "newer";
+  } finally {
+    disposeDiff?.();
+    radios.destroy();
+  }
 }
 
 type DraftIndicatorState = "dirty" | "saving" | "saved" | "error";
@@ -902,9 +892,9 @@ type DraftIndicatorState = "dirty" | "saving" | "saved" | "error";
 /** One glyph per state, the way a status-bar save indicator reads at a glance. */
 const DRAFT_INDICATOR_GLYPH: Readonly<Record<DraftIndicatorState, string>> = {
   dirty: "\u25CF",
-  saving: "\u21BB",
-  saved: "\u2713",
-  error: "!"
+  saving: "sync",
+  saved: "check",
+  error: "error"
 };
 
 const DRAFT_INDICATOR_LABEL: Readonly<Record<DraftIndicatorState, MessageKey>> = {
@@ -1057,26 +1047,9 @@ async function openConflictDialog(conflict: DraftConflict): Promise<void> {
   draftSnackbar.clear();
 
   try {
-    const body = conflictBody(workingConflict);
-    const answer = openDialog(
-      t("editor.draft.conflictTitle"),
-      body,
-      {
-        confirm: t("editor.draft.applyChoice"),
-        cancel: t("editor.draft.decideLater"),
-        className: "ma-dialog--conflict"
-      }
-    );
-    // The body is in the document by now; the diff owns its models.
-    const disposeDiff = mountConflictDiff(body, workingConflict);
-    let accepted: boolean;
-    try {
-      accepted = await answer;
-    } finally {
-      disposeDiff();
-    }
+    const choice = await chooseConflictVersion(workingConflict);
     conflictDialogOpen = false;
-    if (!accepted) {
+    if (choice === null) {
       setDraftStatus("error", t("editor.draft.deferred"), {
         label: t("editor.draft.resolve"),
         run: () => {
@@ -1085,16 +1058,6 @@ async function openConflictDialog(conflict: DraftConflict): Promise<void> {
       });
       return;
     }
-    const selected = body.querySelector<HTMLInputElement>(
-      'input[name="ma-draft-conflict-choice"]:checked'
-    );
-    const selectedValue = selected?.value;
-    const choice: DraftConflictChoice =
-      selectedValue === "this-page" ||
-      selectedValue === "other-page" ||
-      selectedValue === "newer"
-        ? selectedValue
-        : "newer";
     await resolveConflict(workingConflict, choice);
   } catch (error: unknown) {
     conflictDialogOpen = false;

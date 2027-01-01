@@ -11,7 +11,7 @@
         max-inline-size: 100%;
         min-block-size: 0;
         padding: 12px 16px;
-        background-color: var(--m3e-sys-color-surface);
+        background-color: var(--mtrl-sys-color-surface);
       }
       .ma-ui .ma-popup {
         display: grid;
@@ -25,28 +25,25 @@
         gap: 8px;
       }
       .ma-ui .ma-popup__header {
-        margin-block-end: 16px;
+        margin-block-end: 12px;
         padding-inline-start: 6px;
       }
       .ma-ui #ma-open-options {
-        inline-size: 56px;
-        block-size: 56px;
-        color: var(--m3e-sys-color-primary);
+        --mtrl-icon-button-standard-color: var(--mtrl-sys-color-primary);
       }
       .ma-ui .ma-popup__status {
-        min-block-size: 110px;
-        padding: 16px 20px 18px;
-        border-radius: 24px;
-        background: var(--m3e-sys-color-primary-container);
-        color: var(--m3e-sys-color-on-primary-container);
+        padding: 16px;
+        border-radius: var(--mtrl-sys-shape-corner-extra-large);
+        background: var(--mtrl-sys-color-primary-container);
+        color: var(--mtrl-sys-color-on-primary-container);
       }
       .ma-ui .ma-popup__status[data-state="setup"] {
-        background: var(--m3e-sys-color-tertiary-container);
-        color: var(--m3e-sys-color-on-tertiary-container);
+        background: var(--mtrl-sys-color-tertiary-container);
+        color: var(--mtrl-sys-color-on-tertiary-container);
       }
       .ma-ui .ma-popup__status[data-state="enable"] {
-        background: var(--m3e-sys-color-secondary-container);
-        color: var(--m3e-sys-color-on-secondary-container);
+        background: var(--mtrl-sys-color-secondary-container);
+        color: var(--mtrl-sys-color-on-secondary-container);
       }
       .ma-ui .ma-popup__summary {
         display: flex;
@@ -54,90 +51,83 @@
         align-items: center;
         gap: 12px;
         padding-inline: 2px;
-        font-size: 15px;
-        line-height: 20px;
+        font-size: var(--mtrl-sys-typescale-body-medium-font-size);
+        line-height: var(--mtrl-sys-typescale-body-medium-line-height);
       }
       .ma-ui .ma-popup__summary > div {
         min-inline-size: 0;
       }
       .ma-ui #ma-popup-site {
         overflow: hidden;
-        margin-block-end: 14px;
+        margin-block-end: 4px;
         color: inherit;
-        font-size: 24px;
-        line-height: 32px;
-        font-weight: 700;
+        font-size: var(--mtrl-sys-typescale-headline-small-font-size);
+        line-height: var(--mtrl-sys-typescale-headline-small-line-height);
+        font-weight: 650;
         white-space: nowrap;
         text-overflow: ellipsis;
       }
       .ma-ui .ma-popup__badge {
-        display: grid;
+        display: flex;
         flex: none;
-        place-items: center;
-        inline-size: 56px;
-        block-size: 56px;
-        margin-block-start: 10px;
-        border-radius: 50%;
-        background: var(--m3e-sys-color-primary);
-        color: var(--m3e-sys-color-on-primary);
+      }
+      .ma-ui .ma-popup__badge .mtrl-badge {
+        inline-size: 48px;
+        block-size: 48px;
+        padding: 0;
+      }
+      .ma-ui .ma-popup__badge svg,
+      .ma-ui .ma-popup__select svg {
+        flex: none;
+        inline-size: 24px;
+        block-size: 24px;
       }
       .ma-ui .ma-popup__badge:not([data-icon="verified"]) .ma-popup__verified,
       .ma-ui .ma-popup__badge:not([data-icon="active"]) .ma-popup__active,
-      .ma-ui .ma-popup__badge .m3e-icon:empty {
+      .ma-ui .ma-popup__badge .ma-icon:empty {
         display: none;
       }
       .ma-ui .ma-popup__actions {
         display: flex;
         gap: 8px;
-        margin-block-start: 18px;
+        margin-block-start: 14px;
       }
-      .ma-ui .ma-popup__actions .m3e-button {
+      .ma-ui .ma-popup__actions .mtrl-button {
         flex: 1 1 0;
         min-inline-size: 0;
-        padding: 8px;
-        line-height: 20px;
+        min-block-size: 44px;
+        block-size: auto;
+        padding: 6px 8px;
+        gap: 4px;
       }
-      .ma-ui .ma-popup__actions .m3e-button,
-      .ma-ui #ma-open-fixture {
-        min-block-size: 56px;
-        gap: 8px;
-        font-size: 16px;
-      }
-      .ma-ui .ma-popup svg {
-        flex: none;
-        inline-size: 24px;
-        block-size: 24px;
+      .ma-ui .ma-popup__actions .mtrl-button__text {
+        white-space: normal;
       }
       .ma-ui .ma-popup__controls {
-        margin-block-start: 20px;
+        margin-block-start: 16px;
       }
       .ma-ui .ma-popup__control-label {
         display: block;
-        margin: 0 6px 14px;
-        font-size: 15px;
-        line-height: 24px;
-        font-weight: 700;
+        margin: 0 6px 8px;
+      }
+      .ma-ui .ma-backend-group .mtrl-button {
+        min-inline-size: 0;
+        padding-inline: 8px;
       }
       .ma-ui .ma-popup__select {
-        margin-block-start: 28px;
+        margin-block-start: 22px;
       }
-      .ma-ui .ma-popup__select .ma-field__label {
-        inset-inline-start: 48px;
-      }
-      .ma-ui .ma-popup__select .m3e-icon {
-        color: var(--m3e-sys-color-on-surface-variant);
+      .ma-ui .ma-popup__select svg {
+        color: var(--mtrl-sys-color-on-surface-variant);
       }
       .ma-ui #ma-open-fixture {
-        margin-block-start: 20px;
+        margin-block-start: 16px;
       }
       .ma-ui .ma-popup__footer {
         margin: 10px 6px 0;
-        font-size: 12px;
-        line-height: 18px;
+        flex-wrap: wrap;
+        row-gap: 2px;
         overflow-wrap: anywhere;
-      }
-      .ma-ui .ma-popup__status:has(.ma-popup__actions:not([hidden])) ~ .ma-popup__footer {
-        margin-block-end: 8px;
       }
       .ma-ui #ma-popup-id {
         white-space: nowrap;
@@ -156,18 +146,18 @@
       }
     </style>
   </head>
-  <body class="ma-ui ma-popup-page">
+  <body class="ma-ui ma-popup-page" data-theme="expressive">
     <main class="ma-popup">
       <header class="ma-popup__header">
         <h1 class="ma-brand" data-i18n="common.appName"></h1>
         <button
           id="ma-open-options"
-          class="m3e-icon-button m3e-icon-button--size-m"
+          class="mtrl-icon-button mtrl-icon-button--standard mtrl-icon-button--s"
           type="button"
           data-i18n-aria-label="popup.openOptions"
           data-i18n-title="popup.openOptions"
         >
-          <span class="m3e-icon" aria-hidden="true">settings</span>
+          <span class="mtrl-icon-button__icon ma-icon" aria-hidden="true">settings</span>
         </button>
       </header>
 
@@ -176,7 +166,7 @@
 
       <section
         id="ma-popup-status"
-        class="ma-popup__status"
+        class="ma-popup__status mtrl-card mtrl-card--filled"
         hidden
         data-i18n-aria-label="popup.statusAria"
       >
@@ -196,88 +186,47 @@
               <circle cx="12" cy="12" r="1" />
               <path d="M8 9a5 5 0 0 0 0 6m8-6a5 5 0 0 1 0 6M5 6a9 9 0 0 0 0 12M19 6a9 9 0 0 1 0 12" />
             </svg>
-            <span id="ma-popup-service-icon" class="m3e-icon"></span>
+            <span id="ma-popup-service-icon" class="ma-icon"></span>
           </span>
         </div>
         <div class="ma-popup__actions" id="ma-site-actions" hidden>
           <button
             id="ma-open-setup"
-            class="m3e-button m3e-button--size-m ma-popup__setup"
+            class="mtrl-button mtrl-button--filled mtrl-button--s mtrl-button--icon ma-popup__setup"
             type="button"
             hidden
           >
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg class="mtrl-button__icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M4 12h15m-7-7 7 7-7 7" />
             </svg>
-            <span data-i18n="popup.continueSetup"></span>
+            <span class="mtrl-button__text" data-i18n="popup.continueSetup"></span>
           </button>
           <button
             id="ma-enable-site"
-            class="m3e-button m3e-button--size-m ma-popup__enable"
+            class="mtrl-button mtrl-button--filled mtrl-button--s mtrl-button--icon ma-popup__enable"
             type="button"
             aria-describedby="ma-popup-site"
             hidden
           >
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+            <svg class="mtrl-button__icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
               <path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 5h2v4h4v2h-4v4h-2v-4H7v-2h4Z" />
             </svg>
-            <span data-i18n="popup.enableSite"></span>
+            <span class="mtrl-button__text" data-i18n="popup.enableSite"></span>
           </button>
         </div>
       </section>
 
       <section class="ma-popup__controls" id="ma-popup-controls" hidden>
         <div class="ma-popup__control">
-          <span
-            id="ma-backend-label"
-            class="ma-popup__control-label"
-          ></span>
+          <span id="ma-backend-label" class="ma-label ma-popup__control-label"></span>
           <span id="ma-popup-backend" hidden></span>
-          <div
-            id="ma-backend-segmented"
-            class="m3e-button-group m3e-button-group--connected m3e-button-group--size-m ma-segments ma-backend-group"
-            role="radiogroup"
-            aria-labelledby="ma-backend-label"
-            aria-describedby="ma-popup-backend"
-          >
-            <button
-              class="m3e-button m3e-button--tonal m3e-button--size-m m3e-button-group__item"
-              type="button"
-              role="radio"
-              aria-checked="false"
-              data-backend="wasm"
-            >
-              <span class="m3e-icon" aria-hidden="true">check</span>
-              WASM
-            </button>
-            <button
-              class="m3e-button m3e-button--tonal m3e-button--size-m m3e-button-group__item"
-              type="button"
-              role="radio"
-              aria-checked="false"
-              data-backend="native"
-            >
-              <span class="m3e-icon" aria-hidden="true">check</span>
-              <span data-i18n="popup.backend.nativeShort"></span>
-            </button>
-            <button
-              class="m3e-button m3e-button--tonal m3e-button--size-m m3e-button-group__item"
-              type="button"
-              role="radio"
-              aria-checked="false"
-              data-backend="site"
-              hidden
-            >
-              <span class="m3e-icon" aria-hidden="true">check</span>
-              <span data-i18n="popup.backend.siteShort"></span>
-            </button>
-          </div>
+          <div id="ma-backend-slot" class="ma-segments ma-backend-group"></div>
         </div>
         <label
           class="ma-field ma-popup__select"
           for="ma-popup-theme"
         >
-          <svg class="m3e-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <path d="M12 2.5a9.5 9.5 0 0 0 0 19 1.8 1.8 0 0 0 1.5-2.8c-1.3-1.8-.4-3.2 1.5-3.2h1.5c3.4 0 5-2.4 5-5 0-4.2-4.5-8-9.5-8Z" />
             <g fill="currentColor" stroke="none">
               <circle cx="6.5" cy="11" r="1.4" /><circle cx="9.4" cy="7" r="1.4" />
@@ -291,16 +240,16 @@
 
       <button
         id="ma-open-fixture"
-        class="m3e-button m3e-button--size-m"
+        class="mtrl-button mtrl-button--filled mtrl-button--m mtrl-button--icon"
         type="button"
       >
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+        <svg class="mtrl-button__icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
           <path d="M11 3H4a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-7M14 3h7v7M21 3 9 15" />
         </svg>
-        <span data-i18n="popup.openFixture"></span>
+        <span class="mtrl-button__text" data-i18n="popup.openFixture"></span>
       </button>
 
-      <footer class="ma-popup__footer" id="ma-popup-footer" hidden>
+      <footer class="ma-popup__footer ma-meta" id="ma-popup-footer" hidden>
         <span id="ma-popup-registrations"></span>
         <span id="ma-popup-build"></span>
         <span id="ma-popup-id"></span>

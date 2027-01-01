@@ -23,50 +23,46 @@
       .ma-editor-page > .ma-editor-header {
         position: relative;
         flex: 0 0 auto;
-        border-bottom: 1px solid var(--m3e-sys-color-outline-variant);
-        background: var(--m3e-sys-color-surface-container-low);
+        border-block-end: 1px solid var(--mtrl-sys-color-outline-variant);
+        background: var(--mtrl-sys-color-surface-container-low);
       }
-      .ma-editor-page .ma-editor-header .ma-toolbar {
+      .ma-editor-header .ma-toolbar,
+      .ma-editor-site-toolbar {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
         gap: 8px;
-        align-items: baseline;
-        min-height: 0;
-        padding: 7px 12px 3px;
-        background: transparent;
+        padding: 4px 8px;
       }
-      .ma-editor-page .ma-editor-header .ma-toolbar h1 {
-        margin: 0;
-        color: var(--m3e-sys-color-on-surface);
-        font-size: 14px;
-        font-weight: 650;
-        line-height: 20px;
-        letter-spacing: 0;
+      .ma-editor-header .ma-toolbar {
+        padding: 6px 12px;
+      }
+      .ma-editor-header h1 {
+        min-inline-size: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .ma-editor-page .ma-editor-header .ma-toolbar h1 .ma-version {
+      .ma-editor-header .ma-version {
         margin-inline-start: 7px;
-        color: var(--m3e-sys-color-on-surface-variant);
-        font-size: 11px;
-        font-weight: 400;
+        color: var(--mtrl-sys-color-on-surface-variant);
       }
-      .ma-editor-page .ma-draft-state {
-        display: inline-flex;
-        flex: 0 0 auto;
-        align-items: center;
-        justify-content: center;
-        inline-size: 16px;
-        block-size: 16px;
-        color: var(--m3e-sys-color-on-surface-variant);
-        font-size: 12px;
-        line-height: 16px;
+      .ma-editor-header .ma-draft-state {
+        flex: none;
+        inline-size: 18px;
+        color: var(--mtrl-sys-color-on-surface-variant);
+        font-size: 18px;
+        text-align: center;
       }
-      .ma-draft-state[hidden] {
-        display: none;
+      .ma-draft-state[data-state="dirty"] {
+        font-family: inherit;
+        font-size: var(--mtrl-sys-typescale-body-small-font-size);
       }
       .ma-draft-state[data-state="saved"] {
-        color: var(--m3e-sys-color-primary);
+        color: var(--mtrl-sys-color-primary);
       }
       .ma-draft-state[data-state="error"] {
-        color: var(--m3e-sys-color-error);
+        color: var(--mtrl-sys-color-error);
       }
       .ma-draft-state[data-state="saving"] {
         animation: ma-draft-spin 900ms linear infinite;
@@ -81,36 +77,15 @@
           animation: none;
         }
       }
-      .ma-editor-page > .ma-editor-header #ma-editor-status {
+      .ma-editor-header .ma-status {
         min-inline-size: 0;
-        max-inline-size: 62%;
         overflow: hidden;
-        color: var(--m3e-sys-color-on-surface-variant);
-        font-size: 11.5px;
-        line-height: 16px;
         text-align: end;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .ma-editor-page > .ma-editor-header .ma-status {
-        margin: 0;
-        padding: 0;
-        border: 0;
-        background: none;
-      }
-      .ma-editor-page > .ma-editor-header #ma-editor-status {
-        min-inline-size: 0;
+      .ma-editor-header #ma-editor-status {
         max-inline-size: 62%;
-        overflow: hidden;
-        color: var(--m3e-sys-color-on-surface-variant);
-        font-size: 11.5px;
-        line-height: 16px;
-        text-align: end;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .ma-editor-page [hidden] {
-        display: none !important;
       }
       html:has(> body.ma-modal-mode),
       body.ma-modal-mode {
@@ -123,57 +98,31 @@
       .ma-editor-page.ma-site-mode > .ma-editor-header .ma-toolbar {
         display: none;
       }
-      .ma-editor-page.ma-site-mode .ma-editor-site-toolbar {
-        flex-wrap: nowrap;
-        gap: 8px;
-        min-block-size: 34px;
-        padding: 3px 8px;
-      }
       .ma-editor-site-status {
         flex: 1 1 auto;
-        min-inline-size: 0;
-        margin: 0;
-        overflow: hidden;
-        color: var(--m3e-sys-color-on-surface-variant);
-        font-size: 11.5px;
-        line-height: 16px;
-        text-align: end;
-        text-overflow: ellipsis;
-        white-space: nowrap;
       }
-      .ma-editor-site-status[data-kind="error"] {
-        color: var(--m3e-sys-color-error);
-      }
-      .ma-ui .ma-editor-site-toolbar {
+      .ma-editor-header .ma-editor-standard-field {
         display: flex;
-        flex-wrap: wrap;
-        gap: 4px 12px;
-        align-items: center;
-        padding: 0 12px 5px;
+        flex: none;
+        column-gap: 6px;
+        min-block-size: 32px;
+        padding: 0 8px;
+        border-radius: var(--mtrl-sys-shape-corner-medium);
       }
-      .ma-ui .ma-editor-site-toolbar .ma-status,
-      .ma-ui .ma-editor-site-toolbar .ma-meta {
-        margin: 0;
-        padding: 0;
-        border: 0;
-        background: none;
-        color: var(--m3e-sys-color-on-surface-variant);
-        font-size: 11.5px;
-        line-height: 16px;
+      .ma-editor-standard-field .ma-icon {
+        color: var(--mtrl-sys-color-primary);
+        font-size: 18px;
       }
-      .ma-ui .ma-editor-standard-field {
-        --m3e-comp-text-field-min-height: 28px;
-        --m3e-comp-text-field-outlined-min-height: 28px;
-        --m3e-comp-text-field-min-width: 96px;
-        --m3e-comp-text-field-outlined-min-width: 96px;
-        --m3e-comp-text-field-padding: 4px;
-        --m3e-comp-text-field-min-text-line-height: 20px;
-        --m3e-comp-outlined-text-field-input-size: 12px;
-        --m3e-comp-outlined-text-field-input-line-height: 20px;
-        flex: 0 0 auto;
+      .ma-editor-header .ma-editor-standard-field select {
+        inline-size: auto;
+        block-size: 32px;
+        field-sizing: content;
+        font-size: var(--mtrl-sys-typescale-label-medium-font-size);
+        font-weight: var(--mtrl-sys-typescale-label-medium-font-weight);
       }
-      .ma-ui .ma-editor-standard-field select {
-        appearance: auto;
+      .ma-editor-standard-field select:disabled {
+        color: var(--mtrl-sys-color-on-surface-variant);
+        cursor: default;
       }
       .ma-editor-host {
         flex: 1 1 auto;
@@ -188,12 +137,12 @@
         block-size: 196px;
         padding: 6px 8px 8px;
         overflow: hidden;
-        border-block-start: 1px solid var(--m3e-sys-color-outline-variant);
-        background: var(--m3e-sys-color-surface-container-low);
-        color: var(--m3e-sys-color-on-surface);
+        border-block-start: 1px solid var(--mtrl-sys-color-outline-variant);
+        background: var(--mtrl-sys-color-surface-container-low);
+        color: var(--mtrl-sys-color-on-surface);
       }
-      .ma-selftest[hidden] {
-        display: none !important;
+      .ma-selftest[hidden], .ma-selftest-fab[hidden] {
+        display: none;
       }
       .ma-selftest[data-collapsed="true"] {
         flex: 0 0 0;
@@ -227,16 +176,19 @@
         flex: 0 0 auto;
         gap: 4px;
         align-items: center;
-        min-block-size: 28px;
         min-inline-size: 0;
-        /* Never scroll the row itself: M3E icon buttons extend a 48 px hit
-           area beyond their box, which would become a permanent scrollbar.
-           Only the sample chips scroll, and without a visible bar. */
-        overflow: visible;
         white-space: nowrap;
       }
-      .ma-selftest-toolbar .m3e-icon-button {
-        flex: 0 0 auto;
+      .ma-selftest-toolbar .ma-icon {
+        font-size: 20px;
+      }
+      /* The default 48px hit areas would overlap adjacent 32px controls and
+         introduce vertical scrolling in the sample strip. */
+      .ma-selftest-toolbar :is(.mtrl-icon-button, .mtrl-button)::after {
+        display: none;
+      }
+      .ma-selftest-samples :focus-visible {
+        outline-offset: -3px;
       }
       .ma-selftest-samples {
         position: relative;
@@ -248,44 +200,35 @@
       }
       .ma-selftest-samples-track {
         display: flex;
-        gap: 4px;
+        gap: 2px;
         align-items: center;
         min-inline-size: 0;
         overflow-x: auto;
+        scroll-padding-inline: 32px;
         scrollbar-width: none;
       }
       .ma-selftest-samples-track::-webkit-scrollbar {
         display: none;
       }
-      /* M3E buttons extend a 48 px hit area; inside a scrolling chip row that
-         becomes 8 px of vertical overflow and a stray scrollbar. The chips are
-         already 32 px tall, which is the row's height. */
-      .ma-selftest-samples-track .m3e-button::after {
-        display: none;
+      .ma-selftest-samples-track .mtrl-button {
+        --mtrl-button-toolbar-min-width: 40px;
+        --mtrl-button-toolbar-padding: 8px;
+        flex: none;
       }
-      /* One edge control per side: a gradient fade that also carries the
-         arrow, so overflow reads as motion instead of a scrollbar. */
-      .ma-selftest-samples-edge {
+      /* Each edge fades into the remaining samples. */
+      .ma-selftest-samples .ma-selftest-samples-edge {
         position: absolute;
         inset-block: 0;
-        display: flex;
-        inline-size: 26px;
-        align-items: center;
-        justify-content: center;
-        padding: 0;
-        border: 0;
-        background: none;
-        color: var(--m3e-sys-color-on-surface-variant);
-        cursor: pointer;
+        border-radius: 0;
+        visibility: hidden;
         opacity: 0;
-        pointer-events: none;
         transition: opacity 120ms ease-out;
       }
       .ma-selftest-samples-edge[data-side="start"] {
         inset-inline-start: 0;
         background: linear-gradient(
           to right,
-          var(--m3e-sys-color-surface-container-low) 55%,
+          var(--mtrl-sys-color-surface-container-low) 55%,
           transparent
         );
       }
@@ -293,57 +236,27 @@
         inset-inline-end: 0;
         background: linear-gradient(
           to left,
-          var(--m3e-sys-color-surface-container-low) 55%,
+          var(--mtrl-sys-color-surface-container-low) 55%,
           transparent
         );
       }
-      .ma-selftest-samples[data-overflow="start"] .ma-selftest-samples-edge[data-side="start"],
-      .ma-selftest-samples[data-overflow="both"] .ma-selftest-samples-edge[data-side="start"],
-      .ma-selftest-samples[data-overflow="end"] .ma-selftest-samples-edge[data-side="end"],
-      .ma-selftest-samples[data-overflow="both"] .ma-selftest-samples-edge[data-side="end"] {
+      .ma-selftest-samples:is([data-overflow="start"], [data-overflow="both"]) [data-side="start"],
+      .ma-selftest-samples:is([data-overflow="end"], [data-overflow="both"]) [data-side="end"] {
+        visibility: inherit;
         opacity: 1;
-        pointer-events: auto;
       }
-      .ma-selftest-samples-edge .m3e-icon {
-        font-size: 18px;
+      .ma-selftest-samples-track [data-active="true"] {
+        background: var(--mtrl-sys-color-primary-container);
+        color: var(--mtrl-sys-color-on-primary-container);
       }
-      /* A batch run paints each chip with the verdict it earned. */
-      .ma-selftest-samples-track [data-sample-index][data-verdict="accepted"] {
-        color: #52c41a;
-      }
-      .ma-selftest-samples-track [data-sample-index][data-verdict="wrong-answer"] {
-        color: #e74c3c;
-      }
-      .ma-selftest-samples-track [data-sample-index][data-verdict="compile-error"] {
-        color: #fadb14;
-      }
-      .ma-selftest-samples-track [data-sample-index][data-verdict="runtime-error"] {
-        color: #9d3dcf;
-      }
-      .ma-selftest-samples-track [data-sample-index][data-verdict="time-limit-exceeded"] {
-        color: color-mix(in srgb, #052242 55%, var(--m3e-sys-color-on-surface));
-      }
-      .ma-selftest-samples-track [data-sample-index][data-verdict="finished"] {
-        color: #bfbfbf;
-      }
-      .ma-selftest-samples-track [data-sample-index][data-verdict="truncated"] {
-        color: var(--m3e-sys-color-error);
-      }
-      .ma-selftest-samples-track [data-sample-index][data-active="true"] {
-        background: color-mix(
-          in srgb,
-          var(--m3e-sys-color-primary) 16%,
-          transparent
-        );
-      }
-      .ma-selftest-samples-edge[data-side="start"] .m3e-icon {
+      .ma-selftest-samples-edge[data-side="start"] .ma-icon {
         rotate: 90deg;
       }
-      .ma-selftest-samples-edge[data-side="end"] .m3e-icon {
+      .ma-selftest-samples-edge[data-side="end"] .ma-icon {
         rotate: -90deg;
       }
       @media (prefers-reduced-motion: reduce) {
-        .ma-selftest-samples-edge {
+        .ma-selftest-samples .ma-selftest-samples-edge {
           transition: none;
         }
       }
@@ -361,12 +274,9 @@
         min-block-size: 0;
       }
       .ma-selftest-label {
-        flex: 0 0 14px;
-        block-size: 14px;
+        flex: none;
         overflow: hidden;
-        color: var(--m3e-sys-color-on-surface-variant);
-        font-size: 11px;
-        line-height: 14px;
+        color: var(--mtrl-sys-color-on-surface-variant);
         text-overflow: ellipsis;
         white-space: nowrap;
       }
@@ -374,66 +284,66 @@
         flex: 1 1 auto;
         min-block-size: 0;
         overflow: hidden;
-        border: 1px solid var(--m3e-sys-color-outline-variant);
-        border-radius: 4px;
+        border: 1px solid var(--mtrl-sys-color-outline-variant);
+        border-radius: var(--mtrl-sys-shape-corner-small);
+      }
+      .ma-selftest-editor:focus-within {
+        border-color: var(--mtrl-sys-color-primary);
       }
       .ma-selftest-status {
-        min-inline-size: 0;
+        flex: none;
+        max-inline-size: 38%;
         margin-inline-start: auto;
         overflow: hidden;
-        color: var(--m3e-sys-color-on-surface-variant);
-        font-size: 11.5px;
-        line-height: 16px;
+        color: var(--mtrl-sys-color-on-surface-variant);
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .ma-selftest-status[data-verdict="accepted"] {
-        color: #52c41a;
+      @media (max-width: 480px) {
+        .ma-selftest-toolbar {
+          flex-wrap: wrap;
+          row-gap: 0;
+        }
+        .ma-selftest-samples {
+          flex: 1 1 0;
+        }
+        .ma-selftest-status {
+          order: 1;
+          flex-basis: 100%;
+          max-inline-size: 100%;
+        }
       }
-      .ma-selftest-status[data-verdict="wrong-answer"] {
-        color: #e74c3c;
+      /* Batch results and the live verdict share the same semantic colors. */
+      .ma-selftest-toolbar [data-verdict="accepted"] {
+        color: var(--mtrl-sys-color-success);
       }
-      .ma-selftest-status[data-verdict="compile-error"] {
-        color: #fadb14;
+      .ma-selftest-toolbar [data-verdict="compile-error"] {
+        color: var(--mtrl-sys-color-warning);
       }
-      .ma-selftest-status[data-verdict="runtime-error"] {
-        color: #9d3dcf;
+      .ma-selftest-toolbar [data-verdict="runtime-error"] {
+        color: var(--mtrl-sys-color-tertiary);
       }
-      .ma-selftest-status[data-verdict="time-limit-exceeded"] {
-        color: color-mix(in srgb, #052242 55%, var(--m3e-sys-color-on-surface));
+      .ma-selftest-toolbar [data-verdict="time-limit-exceeded"] {
+        color: var(--mtrl-sys-color-info);
       }
-      .ma-selftest-status[data-verdict="finished"] {
-        color: #bfbfbf;
+      .ma-selftest-toolbar [data-verdict="finished"] {
+        color: var(--mtrl-sys-color-on-surface-variant);
       }
-      .ma-selftest-status[data-verdict="truncated"],
-      .ma-selftest-status[data-verdict="failed"] {
-        color: var(--m3e-sys-color-error);
+      .ma-selftest-toolbar :is([data-verdict="wrong-answer"], [data-verdict="truncated"], [data-verdict="failed"]) {
+        color: var(--mtrl-sys-color-error);
       }
       /* Whole-line tint for a line that has no counterpart on the other side. */
-      .ma-selftest-line-mismatch {
+      .ma-selftest-editor .ma-selftest-line-mismatch {
         background: color-mix(
           in srgb,
-          var(--m3e-sys-color-error) 22%,
+          var(--mtrl-sys-color-error) 22%,
           transparent
         );
       }
-      /* Full-bleed draft conflict: controls left, diff right, sized to the
-         editor viewport. The diff switches between two columns and inline
-         based on its own width (see mountConflictDiff). */
-      dialog.ma-dialog--conflict {
-        padding: var(--m3e-comp-dialog-window-margin);
+      .ma-editor-choices .mtrl-radios__text {
+        overflow-wrap: anywhere;
       }
-      dialog.ma-dialog--conflict .m3e-dialog__container {
-        inline-size: min(1400px, 100%);
-        max-inline-size: 100%;
-        block-size: min(1050px, 100%);
-        max-block-size: 100%;
-      }
-      dialog.ma-dialog--conflict .m3e-dialog__content {
-        flex: 1 1 auto;
-        min-block-size: 0;
-        overflow: hidden;
-      }
+      /* The diff switches between two columns and inline based on its width. */
       .ma-conflict-body {
         display: grid;
         grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
@@ -458,13 +368,14 @@
         flex: 1 1 auto;
         min-block-size: 220px;
         overflow: hidden;
-        border: 1px solid var(--m3e-sys-color-outline-variant);
-        border-radius: 8px;
+        border: 1px solid var(--mtrl-sys-color-outline-variant);
+        border-radius: var(--mtrl-sys-shape-corner-small);
       }
       @media (max-width: 720px) {
         .ma-conflict-body {
           grid-template-columns: minmax(0, 1fr);
-          grid-template-rows: auto minmax(0, 1fr);
+          grid-template-rows: auto auto;
+          block-size: auto;
         }
         .ma-conflict-controls {
           overflow: visible;
@@ -477,35 +388,31 @@
     </style>
   </head>
   <body class="ma-editor-page">
-    <div class="ma-ui ma-editor-header">
+    <div class="ma-ui ma-editor-header" data-theme="expressive">
       <header class="ma-toolbar">
-        <h1 id="ma-editor-title">MonacoAnywhere<span id="ma-editor-version" class="ma-version"></span></h1>
+        <h1 id="ma-editor-title" class="mtrl-title-small">MonacoAnywhere<span id="ma-editor-version" class="ma-version mtrl-body-small"></span></h1>
         <span class="ma-toolbar__spacer" aria-hidden="true"></span>
         <p id="ma-editor-status" class="ma-status" role="status"></p>
-        <span class="ma-draft-state" role="status" aria-live="polite" hidden></span>
+        <span class="ma-draft-state ma-icon" role="status" aria-live="polite" hidden></span>
       </header>
       <div id="ma-editor-site-toolbar" class="ma-editor-site-toolbar" hidden>
-        <label
-          class="ma-editor-standard-field m3e-text-field m3e-text-field--outlined"
-          for="ma-editor-standard"
-        >
-          <span class="m3e-text-field__container">
-            <select id="ma-editor-standard" class="m3e-text-field__input"></select>
-            <span class="m3e-text-field__outline"></span>
-          </span>
+        <label class="ma-field ma-editor-standard-field" for="ma-editor-standard">
+          <span class="ma-icon" aria-hidden="true">code</span>
+          <select id="ma-editor-standard"></select>
         </label>
         <p
           id="ma-editor-site-status"
           class="ma-status ma-editor-site-status"
           role="status"
         ></p>
-        <span class="ma-draft-state" role="status" aria-live="polite" hidden></span>
+        <span class="ma-draft-state ma-icon" role="status" aria-live="polite" hidden></span>
       </div>
     </div>
     <div id="ma-editor" class="ma-editor-host" data-monaco-anywhere-editor></div>
     <section
       id="ma-selftest"
       class="ma-ui ma-selftest"
+      data-theme="expressive"
       data-i18n-aria-label="selftest.ariaLabel"
       hidden
     ></section>

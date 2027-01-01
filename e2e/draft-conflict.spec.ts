@@ -81,15 +81,20 @@ test("previews a draft conflict full-bleed with a responsive diff", async () => 
     // The second tab adopts the stored draft's prompt, keeps its own text, then
     // edits: its save conflicts with the first tab's live lease.
     const second = await openEditor(context);
-    const restore = second.locator("dialog.m3e-dialog");
+    const restore = second.getByRole("dialog", { name: "Restore local draft?" });
     await expect(restore).toBeVisible({ timeout: 20_000 });
-    await restore.locator(".m3e-dialog__actions button").last().click();
+    await restore.getByRole("button", { name: "Restore draft" }).click();
     await typeInto(second, "\n// from the second tab");
 
-    const dialog = second.locator("dialog.m3e-dialog");
+    const dialog = second.getByRole("dialog", { name: "Draft conflict across tabs" });
     await expect(dialog).toBeVisible({ timeout: 20_000 });
     const diff = dialog.locator(".ma-draft-diff");
     await expect(diff).toBeVisible();
+    // Material expands the dialog vertically. Wait for its own transition,
+    // leaving the embedded editor's animations independent of this measurement.
+    await dialog.evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map((animation) => animation.finished));
+    });
     // The dialog uses the editor viewport, controls left and diff right.
     const dialogBox = await dialog.boundingBox();
     expect(dialogBox?.width ?? 0).toBeGreaterThan(1200);
@@ -129,7 +134,7 @@ test("previews a draft conflict full-bleed with a responsive diff", async () => 
     );
 
     // The dialog still resolves through the explicit choice.
-    await dialog.locator(".m3e-dialog__actions button").last().click();
+    await dialog.getByRole("button", { name: "Apply" }).click();
     await expect(dialog).toBeHidden();
   } finally {
     await context.close();

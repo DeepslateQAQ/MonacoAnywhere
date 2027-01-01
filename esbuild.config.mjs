@@ -19,7 +19,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { assertMatchingMessageKeySets } from "./scripts/i18n-keys.mjs";
-import { retargetTokenRoots, scopeComponentCss } from "./scripts/ui-css.mjs";
+import { scopeComponentCss } from "./scripts/ui-css.mjs";
 
 const { bootstrap, edgeStore } = parseArgs(process.argv.slice(2));
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -136,24 +136,24 @@ function sameStringSet(actual, expected) {
 }
 
 /** Keep package selectors inside UI scopes and fonts on the extension origin. */
-function m3eScopedCssPlugin(publicPath) {
+function materialCssPlugin(publicPath) {
   const fontDirectory = path.join(EXTENSION_DIR, "fonts");
-  const load = async (args, transform) => ({
-    contents: transform(await readFile(args.path, "utf8")),
-    loader: "css",
-    resolveDir: path.dirname(args.path)
-  });
+  const materialDist = path.dirname(fileURLToPath(import.meta.resolve("material/styles")));
   return {
-    name: "ma-m3e-scoped-css",
+    name: "ma-material-css",
     setup(pluginBuild) {
-      pluginBuild.onLoad(
-        { filter: /[/\\]@kyralabs[/\\]m3e-css[/\\].*\.css$/ },
-        (args) => load(args, scopeComponentCss)
-      );
-      pluginBuild.onLoad(
-        { filter: /[/\\]@kyralabs[/\\]m3e-tokens[/\\].*\.css$|[/\\]extension[/\\]icons[/\\]material-symbols\.css$/ },
-        (args) => load(args, retargetTokenRoots)
-      );
+      // The package's per-component exports are JS style entries. CSS @imports
+      // use the corresponding standalone sheets beside those entries.
+      pluginBuild.onResolve({ filter: /^material\/styles\/[a-z-]+$/ }, (args) => {
+        if (args.kind === "import-rule") {
+          return { path: path.join(materialDist, "styles", `${path.basename(args.path)}.css`) };
+        }
+      });
+      pluginBuild.onLoad({ filter: /[/\\]material[/\\]dist[/\\].*\.css$/ }, async (args) => ({
+        contents: scopeComponentCss(await readFile(args.path, "utf8")),
+        loader: "css",
+        resolveDir: path.dirname(args.path)
+      }));
       pluginBuild.onResolve({ filter: /\.woff2$/ }, async (args) => {
         if (args.kind !== "url-token" || !args.importer) return;
         const file = path.resolve(path.dirname(args.importer), args.path);
@@ -638,7 +638,7 @@ async function runEsbuild({ version, extensionId }) {
     charset: "utf8",
     define,
     publicPath,
-    plugins: [m3eScopedCssPlugin(publicPath), inlineCssPlugin()],
+    plugins: [materialCssPlugin(publicPath), inlineCssPlugin()],
     loader: {
       ".ttf": "file",
       ".woff": "file",
@@ -717,6 +717,7 @@ async function runEsbuild({ version, extensionId }) {
     "editor-boot.js",
     "editor.css",
     "theme.css",
+    "options.css",
     "onboarding.js",
     "options.js",
     "popup.js",

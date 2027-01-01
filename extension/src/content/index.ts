@@ -78,7 +78,9 @@ import {
   type GenericRule
 } from "./rules.js";
 import { siteOriginKey } from "../sites/types.js";
-import { applyEditorThemeAccent } from "../ui/editor-accent.js";
+import createButton, { type ButtonComponent, type ButtonVariant } from "material/components/button";
+import createCard, { type CardComponent } from "material/components/card";
+import { applyUiTheme } from "../ui/editor-accent.js";
 import { Snackbar } from "../ui/snackbar.js";
 import themeCss from "../ui/theme.css?inline";
 
@@ -360,7 +362,8 @@ interface BannerActions {
 class StatusBanner {
   private readonly host = document.createElement("div");
   readonly root = document.createElement("div");
-  private card: HTMLDivElement | null = null;
+  private card: CardComponent | null = null;
+  private readonly buttons: ButtonComponent[] = [];
   private currentSignature = "";
   private dismissedSignature = "";
   private renderedSignature = "";
@@ -386,6 +389,7 @@ class StatusBanner {
       :where(.ma-ui) .ma-content-banner {
         display: grid;
         gap: 12px;
+        border-radius: var(--mtrl-sys-shape-corner-large-increased);
         padding: 16px;
         pointer-events: auto;
       }
@@ -396,9 +400,9 @@ class StatusBanner {
         gap: 8px;
         align-items: center;
       }
-      :where(.ma-ui) .m3e-snackbar-host:empty { display: none; }
     `;
     this.root.className = "ma-ui ma-content-notifications";
+    this.root.dataset.theme = "expressive";
     shadow.append(style, this.root);
   }
 
@@ -409,12 +413,7 @@ class StatusBanner {
   }
 
   setTheme(settings: Pick<Settings, "theme" | "editorTheme">): void {
-    if (settings.theme === "system") {
-      delete this.root.dataset.theme;
-    } else {
-      this.root.dataset.theme = settings.theme;
-    }
-    applyEditorThemeAccent(this.root, settings.editorTheme);
+    applyUiTheme(this.root, settings.theme, settings.editorTheme);
   }
 
   update(model: BannerModel): void {
@@ -441,7 +440,9 @@ class StatusBanner {
   }
 
   hide(): void {
-    this.card?.remove();
+    for (const button of this.buttons) button.destroy();
+    this.buttons.length = 0;
+    this.card?.destroy();
     this.card = null;
     this.renderedSignature = "";
   }
@@ -454,8 +455,8 @@ class StatusBanner {
   private render(model: BannerModel): void {
     this.hide();
     this.mount();
-    const banner = document.createElement("div");
-    banner.className = "m3e-card m3e-card--elevated ma-content-banner";
+    this.card = createCard({ variant: "elevated", class: "ma-content-banner" });
+    const banner = this.card.element;
     banner.setAttribute("role", "status");
 
     const title = document.createElement("h3");
@@ -472,26 +473,21 @@ class StatusBanner {
 
     const actions = document.createElement("div");
     actions.className = "ma-content-banner__actions";
+    const addAction = (text: string, variant: ButtonVariant): ButtonComponent => {
+      const button = createButton({ text, variant });
+      this.buttons.push(button);
+      actions.append(button.element);
+      return button;
+    };
 
     if (model.setupIncomplete) {
-      const setup = document.createElement("button");
-      setup.type = "button";
-      setup.className = "m3e-button m3e-button--filled m3e-button--size-s";
-      setup.textContent = COPY.finishSetup;
-      setup.addEventListener("click", () => {
-        setup.disabled = true;
-        this.actions.openSetup(() => {
-          setup.disabled = false;
-        });
+      const setup = addAction(COPY.finishSetup, "filled");
+      setup.on("click", () => {
+        setup.disable();
+        this.actions.openSetup(() => setup.enable());
       });
-      actions.append(setup);
     } else if (model.reloadRequired) {
-      const reload = document.createElement("button");
-      reload.type = "button";
-      reload.className = "m3e-button m3e-button--filled m3e-button--size-s";
-      reload.textContent = COPY.reload;
-      reload.addEventListener("click", () => this.actions.reload());
-      actions.append(reload);
+      addAction(COPY.reload, "filled").on("click", () => this.actions.reload());
     } else if (model.siteRemoteWarning !== null) {
       const disabledForUnsupported =
         model.siteRemoteWarning === COPY.siteRemoteUnsupported;
@@ -501,41 +497,28 @@ class StatusBanner {
         ["site", COPY.useSite]
       ] as const) {
         if (disabledForUnsupported && kind !== "site") continue;
-        const choose = document.createElement("button");
-        choose.type = "button";
-        choose.className = `m3e-button m3e-button--size-s m3e-button--${kind === "site" ? "outlined" : "filled"}`;
-        choose.textContent = label;
-        choose.addEventListener("click", () => {
-          choose.disabled = true;
+        const choose = addAction(label, kind === "site" ? "outlined" : "filled");
+        choose.on("click", () => {
+          choose.disable();
           this.actions.chooseSite(kind);
         });
-        actions.append(choose);
       }
     }
 
     if (model.canRetry) {
-      const retry = document.createElement("button");
-      retry.type = "button";
-      retry.className = "m3e-button m3e-button--outlined m3e-button--size-s";
-      retry.textContent = COPY.retry;
-      retry.addEventListener("click", () => {
-        retry.disabled = true;
+      const retry = addAction(COPY.retry, "outlined");
+      retry.on("click", () => {
+        retry.disable();
         this.actions.retry();
       });
-      actions.append(retry);
     }
 
-    const close = document.createElement("button");
-    close.type = "button";
-    close.className = "m3e-button m3e-button--text m3e-button--size-s";
-    close.textContent = COPY.dismiss;
-    close.setAttribute("aria-label", COPY.dismissAria);
-    close.addEventListener("click", () => this.dismiss());
-    actions.append(close);
+    const close = addAction(COPY.dismiss, "text");
+    close.element.setAttribute("aria-label", COPY.dismissAria);
+    close.on("click", () => this.dismiss());
 
     banner.append(title, messages, actions);
     this.root.prepend(banner);
-    this.card = banner;
   }
 }
 

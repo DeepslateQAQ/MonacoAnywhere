@@ -116,24 +116,23 @@ The project is licensed `AGPL-3.0-only`.
 - Unexpected language-service transport closures are retried three times with
   exponential backoff while the model text stays intact. Exhausted retries show
   an explicit error instead of silently degrading.
-- Selecting an editor theme also retints the extension's M3E primary,
-  secondary, tertiary and container tokens from that theme's principal accent;
-  the popup and editor chrome update immediately. Backend choices use the M3E
-  connected button group, not the deprecated segmented-button CSS.
+- The extension uses [Material 3 Expressive](https://md3.io/). Selecting an
+  editor theme retints primary, secondary, tertiary and container colors in the
+  popup and editor immediately. Backend choices use a connected button group.
 - Monaco enables `calt`/`liga` ligatures through `fontLigatures: true`, so a
   ligature-capable browser monospace font renders them normally.
 - Monaco's own UI follows the persisted extension locale before its modules
   load: Simplified Chinese uses Monaco's bundled NLS table, other locales keep
   Monaco's inline English strings. Context menus, find, and command palette use
   explicit opaque theme colors.
-- Settings confirmations and draft *errors*/conflicts use M3E Snackbar,
+- Settings confirmations and draft *errors*/conflicts use Material Snackbar,
   including its inverse surface, motion, hover/focus timeout pause, and
   action/dismiss controls. Informational messages time out after four seconds;
   errors and actions remain until addressed or dismissed. Replacement cancels
   stale actions. A successful draft save is quiet: it only updates the
   status-bar symbol.
-- Persistent setup/backend notices and the generic picker use M3E cards,
-  buttons, and text fields in isolated shadow roots. Picking temporarily hides
+- Persistent setup/backend notices and the generic picker use Material cards,
+  buttons and native selects in isolated shadow roots. Picking temporarily hides
   the persistent notice so the two panels cannot overlap. Progress and
   validation errors remain inline rather than disappearing as toasts.
 - Monaco offers its native VS Code themes, classic VS Code built-ins (Monokai,
@@ -157,10 +156,9 @@ The project is licensed `AGPL-3.0-only`.
   closes), and local-only recovery. Autosave waits out a configurable idle delay
   (options → Editor) and reports its state with one status-bar symbol: dirty,
   saving, saved, or failed.
-- Onboarding, options, popup, and editor UI are shared M3E surfaces with
-  Simplified Chinese/English messages, light/dark/system themes, reduced-motion
-  handling, focus restoration, and keyboard-operable controls. Compiler-option,
-  draft-conflict, and setup choices keep M3E's native centered radio-row layout.
+- Onboarding, options, popup and editor controls share Simplified Chinese and
+  English translations, light/dark/system themes, reduced-motion handling,
+  focus restoration and keyboard navigation.
 
 ## Known gaps
 
@@ -330,7 +328,7 @@ leaves any existing `dist/` untouched and exits non-zero.
 | `content-main.js` | MAIN-world site bridge for the four adapters and generic rules |
 | `editor.js`, `editor.css` | Monaco editor page with LSP providers and toolbar |
 | `onboarding.js`, `options.js`, `popup.js`, `offscreen.js` | Setup, preferences, site approval, engine owner |
-| `theme.css`, `fonts/` | Scoped M3E stylesheet and offline font assets |
+| `theme.css`, `options.css`, `fonts/` | Scoped Material styles, settings layout and offline font assets |
 | `licenses/` | Original component licenses/NOTICES and hashed provenance |
 | `workers/editor.worker.js`, `workers/ts.worker.js` | Monaco workers |
 | `workers/clangd.worker.js`, `wasm/` | Emscripten clangd worker and engine |
@@ -430,7 +428,7 @@ extension/
   icons/                                extension icons
   fonts/                                self-hosted fonts and provenance
   licenses/                             original upstream licenses and notices
-  src/ui/                               scoped M3E primitives and i18n
+  src/ui/                               scoped Material components and i18n
   src/background/index.ts               service worker registration/session routing
   src/content/index.ts                  site router, overlay, drafts, picker
   src/content/lsp-decision.ts           early per-origin Hydro LSP decision

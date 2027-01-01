@@ -12,6 +12,9 @@
  * of page space below the site editor.
  */
 
+import createButton, { type ButtonComponent } from "material/components/button";
+import createFab, { type FabComponent } from "material/components/fab";
+import createIconButton, { type IconButtonComponent } from "material/components/icon-button";
 import * as monaco from "monaco-editor";
 
 import {
@@ -23,6 +26,7 @@ import {
   type SiteSelfTestResult,
   type SiteSelfTestSample
 } from "../shared/site-protocol.js";
+import { applyUiTheme, stopFollowingSystem } from "../ui/editor-accent.js";
 import { t, type MessageKey } from "../ui/i18n.js";
 import { el } from "../ui/primitives.js";
 import { diffOutputLines } from "./output-diff.js";
@@ -35,7 +39,7 @@ export interface SelfTestPanel {
   refreshLabels(): void;
   setFontFamily(fontFamily: string): void;
   setTabSize(tabSize: number): void;
-  setTheme(theme: "light" | "dark" | null): void;
+  setTheme(tone: "light" | "dark", editorTheme: string): void;
   dispose(): void;
 }
 
@@ -84,17 +88,45 @@ function verdictKind(verdict: SelfTestVerdict): "success" | "info" | "error" {
   return "error";
 }
 
+const TOOLBAR_ICONS = {
+  run: "play_arrow",
+  batch: "fast_forward",
+  clear: "restart_alt",
+  collapse: "expand_more",
+  scrollBack: "expand_more",
+  scrollForward: "expand_more"
+};
+
+function toolbarButton(
+  action: keyof typeof TOOLBAR_ICONS,
+  onClick: () => void
+): IconButtonComponent {
+  const button = createIconButton({
+    icon: TOOLBAR_ICONS[action],
+    ariaLabel: t(`selftest.${action}`),
+    variant: action === "run" ? "filled" : "standard",
+    size: "xs"
+  }).on("click", onClick);
+  if (action === "scrollBack" || action === "scrollForward") {
+    button.addClass("ma-selftest-samples-edge");
+    button.element.dataset.side = action === "scrollBack" ? "start" : "end";
+  } else {
+    button.element.dataset.selftestAction = action;
+  }
+  return button;
+}
+
 interface PanelNodes {
-  readonly run: HTMLButtonElement;
-  readonly batch: HTMLButtonElement;
-  readonly clear: HTMLButtonElement;
-  readonly collapse: HTMLButtonElement;
-  readonly fab: HTMLButtonElement;
+  readonly run: IconButtonComponent;
+  readonly batch: IconButtonComponent;
+  readonly clear: IconButtonComponent;
+  readonly collapse: IconButtonComponent;
+  readonly fab: FabComponent;
   readonly fabHost: HTMLDivElement;
   readonly samples: HTMLDivElement;
   readonly sampleTrack: HTMLDivElement;
-  readonly sampleStart: HTMLButtonElement;
-  readonly sampleEnd: HTMLButtonElement;
+  readonly sampleStart: IconButtonComponent;
+  readonly sampleEnd: IconButtonComponent;
   readonly status: HTMLParagraphElement;
   readonly inputLabel: HTMLSpanElement;
   readonly expectedLabel: HTMLSpanElement;
@@ -149,7 +181,8 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
   private samples: readonly SiteSelfTestSample[] = [];
   private fontFamily: string;
   private tabSize: number;
-  private theme: "light" | "dark" | null = null;
+  private tone: "light" | "dark" | null = null;
+  private editorTheme: string | null = null;
   private active = false;
   private collapsed = false;
   private collapseFrame = 0;
@@ -158,6 +191,7 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
   private runningId = 0;
   private sequence = 0;
   private batch: { index: number; readonly total: number } | null = null;
+  private readonly sampleButtons: ButtonComponent[] = [];
   private readonly sampleVerdicts = new Map<number, SelfTestVerdict>();
   private decorations: {
     readonly expected: monaco.editor.IEditorDecorationsCollection;
@@ -208,6 +242,7 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
       return;
     }
     this.cancelBatch();
+    this.destroySampleButtons();
     this.sampleVerdicts.clear();
     this.samples = samples;
     this.renderSamples();
@@ -251,7 +286,8 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
   }
 
   /** Icon buttons get their name from the label and a matching tooltip. */
-  private labelAction(button: HTMLButtonElement, key: MessageKey): void {
+  private labelAction(action: IconButtonComponent | FabComponent, key: MessageKey): void {
+    const button = action.element;
     const label = t(key);
     button.setAttribute("aria-label", label);
     button.title = label;
@@ -271,8 +307,9 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     this.editors?.output.updateOptions({ tabSize });
   }
 
-  setTheme(theme: "light" | "dark" | null): void {
-    this.theme = theme;
+  setTheme(tone: "light" | "dark", editorTheme: string): void {
+    this.tone = tone;
+    this.editorTheme = editorTheme;
     this.applyTheme();
   }
 
@@ -298,24 +335,28 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     }
     this.editors = null;
     this.decorations = null;
-    this.nodes?.fabHost.remove();
+    this.destroySampleButtons();
+    stopFollowingSystem(this.options.root);
+    const nodes = this.nodes;
+    if (nodes) {
+      nodes.run.destroy();
+      nodes.batch.destroy();
+      nodes.clear.destroy();
+      nodes.collapse.destroy();
+      nodes.sampleStart.destroy();
+      nodes.sampleEnd.destroy();
+      nodes.fab.destroy();
+      stopFollowingSystem(nodes.fabHost);
+      nodes.fabHost.remove();
+    }
     this.nodes = null;
     this.options.root.replaceChildren();
     this.options.root.hidden = true;
   }
 
   private applyTheme(): void {
-    const themed: HTMLElement[] = [this.options.root];
-    if (this.nodes) {
-      themed.push(this.nodes.fabHost);
-    }
-    for (const element of themed) {
-      if (this.theme === null) {
-        delete element.dataset.theme;
-      } else {
-        element.dataset.theme = this.theme;
-      }
-    }
+    applyUiTheme(this.options.root, this.tone, this.editorTheme);
+    applyUiTheme(this.nodes?.fabHost ?? null, this.tone, this.editorTheme);
   }
 
   private setCollapsed(collapsed: boolean): void {
@@ -326,6 +367,10 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     this.collapsed = collapsed;
     if (!collapsed && this.nodes) {
       // The floating button must not sit over the panel while it grows back.
+      this.options.root.inert = false;
+      if (document.activeElement === this.nodes.fab.element) {
+        this.nodes.collapse.element.focus({ preventScroll: true });
+      }
       this.nodes.fabHost.hidden = true;
     }
     this.animateCollapse(fromPx, collapsed ? 0 : this.expandedHeight);
@@ -405,89 +450,66 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     this.options.root.dataset.collapsed = collapsed ? "true" : "false";
     if (this.nodes) {
       this.nodes.fabHost.hidden = !collapsed;
+      if (collapsed && this.options.root.contains(document.activeElement)) {
+        this.nodes.fab.element.focus({ preventScroll: true });
+      }
     }
+    this.options.root.inert = collapsed;
   }
 
   private build(): void {
-    const icon = (name: string): HTMLSpanElement =>
-      el("span", { class: "m3e-icon", "aria-hidden": "true" }, [name]);
-    const run = el("button", {
-      type: "button",
-      class:
-        "m3e-icon-button m3e-icon-button--filled m3e-icon-button--size-xs",
-      "data-selftest-action": "run",
-      onclick: () => this.run()
-    }, [icon("play_arrow")]);
-    const clear = el("button", {
-      type: "button",
-      class: "m3e-icon-button m3e-icon-button--size-xs",
-      "data-selftest-action": "clear",
-      onclick: () => this.clear()
-    }, [icon("restart_alt")]);
-    const batch = el("button", {
-      type: "button",
-      class: "m3e-icon-button m3e-icon-button--size-xs",
-      "data-selftest-action": "batch",
-      onclick: () => this.startBatch()
-    }, [icon("fast_forward")]);
+    const run = toolbarButton("run", () => this.run());
+    const clear = toolbarButton("clear", () => this.clear());
+    const batch = toolbarButton("batch", () => this.startBatch());
     const sampleTrack = el("div", {
       class: "ma-selftest-samples-track",
       onscroll: () => this.updateSampleOverflow()
     });
-    const sampleStart = el("button", {
-      type: "button",
-      class: "ma-selftest-samples-edge",
-      "data-side": "start",
-      onclick: () => this.scrollSamples(-1)
-    }, [icon("expand_more")]);
-    const sampleEnd = el("button", {
-      type: "button",
-      class: "ma-selftest-samples-edge",
-      "data-side": "end",
-      onclick: () => this.scrollSamples(1)
-    }, [icon("expand_more")]);
+    const sampleStart = toolbarButton("scrollBack", () => this.scrollSamples(-1));
+    const sampleEnd = toolbarButton("scrollForward", () => this.scrollSamples(1));
     const samples = el("div", { class: "ma-selftest-samples" }, [
       sampleTrack,
-      sampleStart,
-      sampleEnd
+      sampleStart.element,
+      sampleEnd.element
     ]);
     const status = el("p", {
       id: "ma-selftest-status",
-      class: "ma-selftest-status",
+      class: "ma-selftest-status mtrl-label-medium",
       role: "status",
       "aria-live": "polite",
       "aria-atomic": "true"
     });
-    const collapse = el("button", {
-      type: "button",
-      class: "m3e-icon-button m3e-icon-button--size-xs",
-      "data-selftest-action": "collapse",
-      onclick: () => this.setCollapsed(true)
-    }, [icon("expand_more")]);
+    const collapse = toolbarButton("collapse", () => this.setCollapsed(true));
+    collapse.element.setAttribute("aria-controls", this.options.root.id);
 
     const toolbar = el("div", { class: "ma-selftest-toolbar" }, [
-      run,
-      batch,
-      clear,
+      run.element,
+      batch.element,
+      clear.element,
       samples,
       status,
-      collapse
+      collapse.element
     ]);
     const grid = el("div", { class: "ma-selftest-grid" });
     const input = this.buildCell(grid, "input", t("selftest.input"));
     const expected = this.buildCell(grid, "expected", t("selftest.expected"));
     const output = this.buildCell(grid, "output", t("selftest.output"));
-    // The collapsed panel occupies no space, so reopening needs a control that
-    // lives outside it: a FAB over the code editor. M3E classes and the icon
-    // font only resolve inside a `.ma-ui` root, so the button gets its own.
-    const fab = el("button", {
-      type: "button",
-      class: "m3e-fab m3e-fab--secondary-container m3e-fab--size-small",
-      "data-selftest-action": "expand",
-      onclick: () => this.setCollapsed(false)
-    }, [icon("science")]);
+    // The collapsed panel is inert, so its reopen button has a separate root.
+    const fab = createFab({
+      variant: "secondary-container",
+      size: "small",
+      icon: "science",
+      ariaLabel: t("selftest.expand")
+    }).on("click", () => this.setCollapsed(false));
+    fab.element.dataset.selftestAction = "expand";
+    fab.element.setAttribute("aria-controls", this.options.root.id);
+    for (const action of [run, batch, clear, collapse, sampleStart, sampleEnd, fab]) {
+      const icon = action.icon.getElement();
+      icon?.classList.add("ma-icon");
+      icon?.setAttribute("aria-hidden", "true");
+    }
     const fabHost = el("div", { class: "ma-ui ma-selftest-fab", hidden: true }, [
-      fab
+      fab.element
     ]);
     this.options.root.replaceChildren(toolbar, grid);
     document.body.append(fabHost);
@@ -569,7 +591,7 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     name: "input" | "expected" | "output",
     label: string
   ): { readonly label: HTMLSpanElement; readonly host: HTMLDivElement } {
-    const labelNode = el("span", { class: "ma-selftest-label" }, [label]);
+    const labelNode = el("span", { class: "ma-selftest-label mtrl-label-medium" }, [label]);
     const host = el("div", {
       id: `ma-selftest-${name}`,
       class: "ma-selftest-editor"
@@ -578,27 +600,47 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     return { label: labelNode, host };
   }
 
+  private destroySampleButtons(): void {
+    for (const button of this.sampleButtons) button.destroy();
+    this.sampleButtons.length = 0;
+  }
+
   private renderSamples(): void {
     const nodes = this.nodes;
     if (!nodes) return;
-    const buttons = this.samples.map((sample, position) => {
+    // Retain the buttons, focus and scroll position throughout a batch.
+    this.samples.forEach((sample, position) => {
       const index = position + 1;
       const fill = t("selftest.fillSample", { index });
       const verdict = this.sampleVerdicts.get(index);
       const active = this.batch !== null && this.batch.index + 1 === index;
-      return el("button", {
-        type: "button",
-        class: "m3e-button m3e-button--text m3e-button--size-xs",
-        "data-sample-index": String(index),
-        "data-verdict": verdict,
-        "data-active": active ? "true" : undefined,
-        "aria-label": fill,
-        title: fill,
-        disabled: this.running,
-        onclick: () => this.fillSample(sample)
-      }, [`#${index}`]);
+      let button = this.sampleButtons[position];
+      if (!button) {
+        button = createButton({
+          variant: "text",
+          size: "xs",
+          text: `#${index}`,
+          disabled: this.running
+        }).on("click", () => this.fillSample(sample));
+        button.element.dataset.sampleIndex = String(index);
+        this.sampleButtons.push(button);
+        nodes.sampleTrack.append(button.element);
+      }
+      button.setAriaLabel(fill);
+      const element = button.element;
+      element.title = fill;
+      if (verdict) {
+        element.dataset.verdict = verdict;
+        element.setAttribute("aria-description", t(VERDICT_LABELS[verdict]));
+      } else {
+        delete element.dataset.verdict;
+        element.removeAttribute("aria-description");
+      }
+      if (active) element.dataset.active = "true";
+      else delete element.dataset.active;
     });
-    nodes.sampleTrack.replaceChildren(...buttons);
+    if (this.running || !this.samples.length) nodes.batch.disable();
+    else nodes.batch.enable();
     this.updateSampleOverflow();
   }
 
@@ -642,7 +684,6 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     if (this.samples.length === 0) return;
     this.sampleVerdicts.clear();
     this.batch = { index: 0, total: this.samples.length };
-    this.renderSamples();
     this.runBatchStep();
   }
 
@@ -712,8 +753,8 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
           total: batch.total
         })
       : t("selftest.batch");
-    nodes.batch.setAttribute("aria-label", label);
-    nodes.batch.title = label;
+    nodes.batch.setAriaLabel(label);
+    nodes.batch.element.title = label;
   }
 
   private fillSample(sample: SiteSelfTestSample): void {
@@ -792,13 +833,14 @@ class AtCoderSelfTestPanel implements SelfTestPanel {
     this.running = running;
     const nodes = this.nodes;
     if (!nodes) return;
-    nodes.run.disabled = running;
+    const toggle = running ? "disable" : "enable";
+    nodes.run[toggle]();
     this.labelAction(nodes.run, running ? "selftest.running" : "selftest.run");
-    nodes.clear.disabled = running;
-    nodes.batch.disabled = running;
-    for (const button of nodes.samples.querySelectorAll("button")) {
-      button.disabled = running;
-    }
+    nodes.clear[toggle]();
+    if (this.samples.length) nodes.batch[toggle]();
+    nodes.sampleStart[toggle]();
+    nodes.sampleEnd[toggle]();
+    for (const button of this.sampleButtons) button[toggle]();
   }
 
   private showSuccess(result: SiteSelfTestResult): void {
